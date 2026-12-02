@@ -1,0 +1,146 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: #F8FAFC;
+    color: #0F172A;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Crisp custom scrollbars for dense gradebook grids */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #F1F5F9;
+}
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+
+/* ==========================================
+   SCIT ACADEMIC SYS - PERSONAL DISPLAY SETTINGS
+========================================== */
+
+/* Font scale: Tailwind rem-based text sizes scale with the root size. */
+html[data-font-scale="normal"] { font-size: 16px; }
+html[data-font-scale="large"] { font-size: 18px; }
+html[data-font-scale="larger"] { font-size: 20px; }
+
+/* Dark appearance */
+html.dark { color-scheme: dark; }
+
+html.dark body {
+  background-color: #0b1220 !important;
+  color: #e2e8f0;
+}
+
+html.dark .bg-slate-50,
+html.dark [class~="bg-[#F8FAFC]"] {
+  background-color: #0b1220 !important;
+}
+
+html.dark .bg-white,
+html.dark [class~="bg-white/80"] {
+  background-color: #111827 !important;
+}
+
+html.dark .bg-slate-100 { background-color: #1e293b !important; }
+html.dark .bg-slate-200 { background-color: #334155 !important; }
+
+html.dark .text-slate-900,
+html.dark [class~="text-[#0F172A]"] { color: #f8fafc !important; }
+
+html.dark .text-slate-800 { color: #e2e8f0 !important; }
+html.dark .text-slate-700 { color: #cbd5e1 !important; }
+html.dark .text-slate-600 { color: #b6c2d2 !important; }
+html.dark .text-slate-500,
+html.dark .text-slate-400 { color: #94a3b8 !important; }
+
+html.dark .border-slate-100 { border-color: #1e293b !important; }
+html.dark .border-slate-200 { border-color: #334155 !important; }
+html.dark .border-slate-300 { border-color: #475569 !important; }
+
+html.dark .divide-slate-100 > :not(:last-child) {
+  border-color: #293548 !important;
+}
+
+html.dark input,
+html.dark select,
+html.dark textarea {
+  color-scheme: dark;
+  background-color: #111827;
+  color: #f8fafc;
+  border-color: #475569;
+}
+
+html.dark [class~="hover:bg-slate-50"]:hover {
+  background-color: #1e293b !important;
+}
+
+html.dark [class~="hover:bg-slate-100"]:hover {
+  background-color: #334155 !important;
+}
+
+html.dark .bg-red-50 { background-color: #450a0a !important; }
+html.dark .bg-emerald-50 { background-color: #052e16 !important; }
+html.dark .bg-blue-50 { background-color: #172554 !important; }
+html.dark .bg-amber-50 { background-color: #451a03 !important; }
+
+html.dark .text-red-900,
+html.dark .text-red-800 { color: #fecaca !important; }
+html.dark .text-emerald-900,
+html.dark .text-emerald-800 { color: #a7f3d0 !important; }
+html.dark .text-blue-900 { color: #93c5fd !important; }
+html.dark .text-amber-900,
+html.dark .text-amber-800 { color: #fde68a !important; }
+
+html.dark .border-red-200 { border-color: #7f1d1d !important; }
+html.dark .border-emerald-200 { border-color: #065f46 !important; }
+html.dark .border-blue-200 { border-color: #1e40af !important; }
+html.dark .border-amber-200 { border-color: #78350f !important; }
+
+@keyframes notificationSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-notification-in {
+  animation: notificationSlideIn 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
