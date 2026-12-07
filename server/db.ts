@@ -13,6 +13,7 @@ import { UserAccount, UserRole } from '../src/types/academic';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'academic_db.json');
+export const PRE_RESTORE_DB_FILE = path.join(DATA_DIR, 'academic_db.pre-restore.json');
 
 let cachedDb: AcademicDatabase | null = null;
 let initPromise: Promise<AcademicDatabase> | null = null;
@@ -351,6 +352,57 @@ export function saveDb(db: AcademicDatabase): void {
 
 export async function flushDb(): Promise<void> {
   await writeQueue;
+}
+
+export interface DatabaseRecordCounts {
+  users: number;
+  departments: number;
+  subjects: number;
+  sections: number;
+  rooms: number;
+  classes: number;
+  enrollments: number;
+  grades: number;
+  incRecords: number;
+  checklists: number;
+  activities: number;
+  attendanceSessions: number;
+  attendanceRecords: number;
+  auditLogs: number;
+}
+
+export function getDatabaseRecordCounts(db: AcademicDatabase): DatabaseRecordCounts {
+  return {
+    users: db.users.length,
+    departments: db.departments.length,
+    subjects: db.subjects.length,
+    sections: db.sections.length,
+    rooms: db.rooms.length,
+    classes: db.classes.length,
+    enrollments: db.enrollments.length,
+    grades: db.grades.length,
+    incRecords: db.incRecords.length,
+    checklists: db.checklists.length,
+    activities: db.activities.length,
+    attendanceSessions: db.attendanceSessions.length,
+    attendanceRecords: db.attendanceRecords.length,
+    auditLogs: db.auditLogs.length,
+  };
+}
+
+export async function createPreRestoreSnapshot(db: AcademicDatabase): Promise<void> {
+  await fsPromises.mkdir(DATA_DIR, { recursive: true });
+  const serialized = JSON.stringify(db, null, 2);
+  const tmpFile = `${PRE_RESTORE_DB_FILE}.${process.pid}.tmp`;
+  await fsPromises.writeFile(tmpFile, serialized, 'utf8');
+  await fsPromises.rename(tmpFile, PRE_RESTORE_DB_FILE);
+}
+
+export function normalizeRestoredDatabase(db: AcademicDatabase): void {
+  ensureRoomOwnershipAndRequests(db);
+  ensureDepartmentWeights(db);
+  ensureStudentYearAndSubjectScope(db);
+  ensureChecklistsAndPermits(db);
 }
 
 export function toPublicUser(user: StoredUser): UserAccount {

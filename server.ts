@@ -5,7 +5,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { createServer as createViteServer } from 'vite';
-import { appendAuditLog, flushDb, getDb, initDb, saveDb, toPublicUser } from './server/db';
+import {
+  appendAuditLog,
+  createPreRestoreSnapshot,
+  flushDb,
+  getDatabaseRecordCounts,
+  getDb,
+  initDb,
+  normalizeRestoredDatabase,
+  saveDb,
+  toPublicUser,
+} from './server/db';
+import { BACKUP_FORMAT_VERSION, validateDatabaseBackupPayload } from './server/backupSchema';
 import { hashPassword, StoredUser, verifyPassword } from './server/seed';
 import {
   ActivityType,
@@ -276,7 +287,7 @@ function syncAutoPermitStatusesForClass(
 export async function createAppServer() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '4mb' }));
+  app.use(express.json({ limit: '12mb' }));
 
   // Ensure DB initialized asynchronously (async scrypt seeding + non-blocking persistence)
   await initDb();
@@ -462,6 +473,125 @@ export async function createAppServer() {
     saveDb(db);
     res.json({ settings: db.settings });
   });
+
+  // Database Backup & Restore (Super Admin only)
+  app.get(
+    '/api/admin/database/stats',
+    requireAuth,
+    requireRole('super_admin'),
+    (_req, res) => {
+      const db = getDb();
+      res.json({ recordCounts: getDatabaseRecordCounts(db) });
+    }
+  );
+
+  app.get(
+    '/api/admin/database/backup',
+    requireAuth,
+    requireRole('super_admin'),
+    (req: AuthedRequest, res) => {
+      const db = getDb();
+      const actor = req.authUser!;
+      const exportedAt = new Date().toISOString();
+      const dateSlug = exportedAt.slice(0, 10);
+      const recordCounts = getDatabaseRecordCounts(db);
+
+      const snapshot = {
+        meta: {
+          version: BACKUP_FORMAT_VERSION,
+          exportedAt,
+          exportedBy: {
+            id: actor.id,
+            email: actor.email,
+            fullName: actor.fullName,
+          },
+          recordCounts,
+        },
+        data: structuredClone(db),
+      };
+
+      appendAuditLog(
+        db,
+        actor,
+        'EXPORT_DATABASE_BACKUP',
+        'AcademicDatabase',
+        'global',
+        `Exported database backup (${recordCounts.users} users, ${recordCounts.classes} classes, ${recordCounts.enrollments} enrollments, ${recordCounts.grades} grades, ${recordCounts.attendanceRecords} attendance records)`
+      );
+      saveDb(db);
+
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="academic-db-backup-${dateSlug}.json"`
+      );
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(JSON.stringify(snapshot, null, 2));
+    }
+  );
+
+  app.post(
+    '/api/admin/database/restore',
+    requireAuth,
+    requireRole('super_admin'),
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const validation = validateDatabaseBackupPayload(req.body);
+      if (!validation.ok) {
+        res.status(400).json({ error: validation.error });
+        return;
+      }
+
+      const currentDb = getDb();
+      const actor = req.authUser!;
+      const activeAdmin = currentDb.users.find((u) => u.id === actor.id);
+      if (!activeAdmin) {
+        res.status(401).json({ error: 'Active administrator account could not be verified.' });
+        return;
+      }
+
+      // 1. Automatically create a pre-restore rollback snapshot before overwriting
+      await createPreRestoreSnapshot(currentDb);
+
+      // 2. Preserve the active super_admin account so the admin cannot lock themselves out
+      const restoredDb = validation.value.data;
+      const adminEmailLower = activeAdmin.email.toLowerCase();
+      const preservedUsers = restoredDb.users.filter(
+        (u) => u.id !== activeAdmin.id && u.email.toLowerCase() !== adminEmailLower
+      );
+      preservedUsers.unshift({
+        ...activeAdmin,
+        role: 'super_admin',
+        active: true,
+      });
+      restoredDb.users = preservedUsers;
+
+      // 3. Re-normalize structural invariants without injecting sample records
+      normalizeRestoredDatabase(restoredDb);
+
+      const restoredAt = new Date().toISOString();
+      const recordCounts = getDatabaseRecordCounts(restoredDb);
+      appendAuditLog(
+        restoredDb,
+        actor,
+        'RESTORE_DATABASE',
+        'AcademicDatabase',
+        'global',
+        `Restored database from backup exported ${validation.value.meta.exportedAt} (${recordCounts.users} users, ${recordCounts.classes} classes, ${recordCounts.enrollments} enrollments, ${recordCounts.grades} grades, ${recordCounts.attendanceRecords} attendance records)`
+      );
+
+      // 4. Persist via async queued saveDb
+      saveDb(restoredDb);
+
+      res.json({
+        ok: true,
+        restoredAt,
+        preRestoreBackupCreated: true,
+        recordCounts,
+        settings: restoredDb.settings,
+        departments: restoredDb.departments,
+      });
+    })
+  );
 
   // Departments
   app.get('/api/departments', requireAuth, (_req, res) => {

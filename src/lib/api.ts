@@ -152,6 +152,32 @@ export interface ClassDetailResponse {
   passingGrade: number;
 }
 
+export interface DatabaseRecordCounts {
+  users: number;
+  departments: number;
+  subjects: number;
+  sections: number;
+  rooms: number;
+  classes: number;
+  enrollments: number;
+  grades: number;
+  incRecords: number;
+  checklists: number;
+  activities: number;
+  attendanceSessions: number;
+  attendanceRecords: number;
+  auditLogs: number;
+}
+
+export interface DatabaseRestoreResponse {
+  ok: boolean;
+  restoredAt: string;
+  preRestoreBackupCreated: boolean;
+  recordCounts: DatabaseRecordCounts;
+  settings: SystemSettings;
+  departments: Department[];
+}
+
 export const api = {
   getDemoAccounts: (options?: RequestOptions) =>
     request<{ enabled?: boolean; accounts: DemoAccountInfo[] }>('/api/auth/demo-accounts', {
@@ -822,4 +848,44 @@ export const api = {
       signal: options?.signal,
     });
   },
+
+  getDatabaseStats: (options?: RequestOptions) =>
+    request<{ recordCounts: DatabaseRecordCounts }>('/api/admin/database/stats', {
+      signal: options?.signal,
+    }),
+
+  downloadDatabaseBackup: async (): Promise<{ fileName: string }> => {
+    const headers = new Headers();
+    if (memoryToken) {
+      headers.set('Authorization', `Bearer ${memoryToken}`);
+    }
+    const res = await fetch('/api/admin/database/backup', {
+      method: 'GET',
+      headers,
+    });
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      throw new ApiError(res.status, errBody?.error || `Backup download failed (${res.status})`);
+    }
+    const disposition = res.headers.get('Content-Disposition') ?? '';
+    const match = disposition.match(/filename="([^"]+)"/i);
+    const fallbackName = `academic-db-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    const fileName = match?.[1] || fallbackName;
+    const blob = await res.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = objectUrl;
+    anchor.download = fileName;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(objectUrl);
+    return { fileName };
+  },
+
+  restoreDatabase: (payload: unknown) =>
+    request<DatabaseRestoreResponse>('/api/admin/database/restore', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };
