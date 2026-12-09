@@ -17,7 +17,7 @@ function HighlightedMatchText({ text, query }: { text: string; query: string }) 
   return (
     <>
       {text.slice(0, idx)}
-      <mark className="rounded bg-blue-100 px-0.5 text-blue-950 font-semibold">
+      <mark className="rounded bg-blue-100 px-0.5 text-blue-950 dark:bg-sky-900/80 dark:text-sky-100 font-semibold">
         {text.slice(idx, idx + q.length)}
       </mark>
       {text.slice(idx + q.length)}
@@ -285,7 +285,7 @@ export function SearchableStudentCombobox<T extends StudentSuggestionInput>({
         <div
           id={`${id}-options`}
           role="listbox"
-          className="absolute z-30 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg"
+          className="absolute z-30 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
         >
           {filteredStudents.map((student, index) => {
             const active = index === highlightedIndex;
@@ -305,10 +305,10 @@ export function SearchableStudentCombobox<T extends StudentSuggestionInput>({
                 onClick={() => selectStudent(student)}
                 className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-xs transition-colors focus:outline-none cursor-pointer ${
                   active
-                    ? 'bg-blue-50 text-blue-950'
+                    ? 'bg-blue-50 text-blue-950 dark:bg-blue-950/75 dark:text-sky-100'
                     : selectedItem
-                      ? 'bg-slate-50 text-slate-900'
-                      : 'text-slate-800 hover:bg-blue-50'
+                      ? 'bg-slate-50 text-slate-900 dark:bg-slate-800 dark:text-slate-100'
+                      : 'text-slate-800 hover:bg-blue-50 dark:text-slate-200 dark:hover:bg-slate-800/80'
                 }`}
               >
                 <div className="min-w-0 flex-1">
@@ -349,7 +349,7 @@ export function SearchableStudentCombobox<T extends StudentSuggestionInput>({
         </div>
       )}
       {open && filterQuery.trim() && filteredStudents.length === 0 && (
-        <div className="absolute z-30 mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-500 shadow-lg">
+        <div className="absolute z-30 mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-500 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
           No matching available student. Try another student ID, name, or email.
         </div>
       )}

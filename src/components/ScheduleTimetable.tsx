@@ -246,8 +246,10 @@ export function ScheduleTimetable({
             ? `${departmentCode} Department Master Schedule`
             : 'Master Schedule';
 
-  const totalColCount =
-    1 + grid.days.reduce((sum, d) => sum + grid.dayLaneCounts[d] * 2, 0);
+  const totalLaneCount = grid.days.reduce((sum, d) => sum + grid.dayLaneCounts[d], 0);
+  const totalColCount = 1 + totalLaneCount * 2;
+  const minTableWidthPx =
+    totalColCount <= 13 ? 1040 : Math.max(1060, 150 + totalLaneCount * 194);
 
   const handleExport = (format: 'csv' | 'pdf') => {
     try {
@@ -350,7 +352,7 @@ export function ScheduleTimetable({
       const pendingContent = (
         <div
           title={tooltipSummary}
-          className="flex w-full flex-col items-center justify-center text-center leading-tight px-1.5 py-1 gap-0.5 text-amber-950"
+          className="flex w-full min-w-0 flex-col items-center justify-center text-center leading-tight px-1.5 py-1 gap-0.5 text-amber-950 dark:text-amber-100 overflow-hidden"
         >
           <span className="inline-flex items-center gap-1 rounded bg-amber-600 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white">
             <Clock className="h-2.5 w-2.5" />
@@ -359,7 +361,7 @@ export function ScheduleTimetable({
           <span className="font-bold text-[11px] tracking-tight">{block.subjectCode}</span>
           {block.rowSpan >= 2 && (
             <span
-              className={`text-[10px] leading-tight opacity-90 ${
+              className={`text-[10px] leading-tight opacity-95 ${
                 block.rowSpan >= 3 ? 'line-clamp-2' : 'line-clamp-1'
               }`}
             >
@@ -367,11 +369,11 @@ export function ScheduleTimetable({
             </span>
           )}
           <span className="font-semibold text-[10.5px] opacity-95">{block.sectionName}</span>
-          <span className="text-[9.5px] font-medium font-mono tabular-nums opacity-90">
+          <span className="text-[9.5px] font-medium font-mono tabular-nums opacity-95">
             {block.compactTime}
           </span>
           {block.rowSpan >= 2 && (
-            <span className="text-[9.5px] opacity-85 truncate max-w-full">
+            <span className="text-[9.5px] opacity-95 truncate max-w-full">
               {block.teacherName}
             </span>
           )}
@@ -383,10 +385,12 @@ export function ScheduleTimetable({
           <button
             type="button"
             onClick={() => onSelectPendingRequest(pendingReq)}
-            title={`Pending approval from ${block.requestingDeptCode ?? 'another department'} — ${tooltipSummary}`}
+            title={`Pending approval from ${block.requestingDeptCode ?? 'another department'} - ${tooltipSummary}`}
             data-testid={`pending-matrix-block-${pendingReq.id}`}
             className={`w-full h-full flex items-center justify-center transition cursor-pointer ${
-              isPreviewed ? 'bg-amber-100/80' : 'hover:bg-amber-100/70'
+              isPreviewed
+                ? 'bg-amber-100/80 dark:bg-amber-900/70'
+                : 'hover:bg-amber-100/70 dark:hover:bg-amber-900/50'
             }`}
           >
             {pendingContent}
@@ -403,18 +407,18 @@ export function ScheduleTimetable({
     const content = (
       <div
         title={tooltipSummary}
-        className="flex w-full flex-col items-center justify-center text-center leading-tight px-1.5 py-1 gap-0.5"
+        className="flex w-full min-w-0 flex-col items-center justify-center text-center leading-tight px-1.5 py-1 gap-0.5 overflow-hidden"
         style={{ color: textColor }}
       >
         <div className="flex flex-wrap items-center justify-center gap-x-1">
           <span className="font-bold text-[11px] tracking-tight">{block.subjectCode}</span>
           {block.rowSpan === 1 && (
-            <span className="font-semibold text-[10px] opacity-90">· {block.sectionName}</span>
+            <span className="font-semibold text-[10px] opacity-95">· {block.sectionName}</span>
           )}
         </div>
         {block.rowSpan >= 2 && (
           <span
-            className={`text-[10px] leading-tight opacity-90 ${
+            className={`text-[10px] leading-tight opacity-95 ${
               block.rowSpan >= 3 ? 'line-clamp-2' : 'line-clamp-1'
             }`}
           >
@@ -424,11 +428,11 @@ export function ScheduleTimetable({
         {block.rowSpan >= 2 && (
           <span className="font-semibold text-[10.5px] opacity-95">{block.sectionName}</span>
         )}
-        <span className="text-[9.5px] font-medium font-mono tabular-nums opacity-85">
+        <span className="text-[9.5px] font-medium font-mono tabular-nums opacity-95">
           {block.compactTime}
         </span>
         {showTeacherInCell && block.rowSpan >= 2 && (
-          <span className="text-[9.5px] opacity-85 truncate max-w-full">
+          <span className="text-[9.5px] opacity-95 truncate max-w-full">
             {block.teacherName}
           </span>
         )}
@@ -462,18 +466,18 @@ export function ScheduleTimetable({
       {/* Toolbar */}
       <div
         className={`flex flex-wrap items-center justify-between gap-3 ${
-          collapsed ? '' : 'border-b border-slate-200 '
-        }${embedded ? 'pb-3 mb-4' : 'px-4 sm:px-5 py-3.5 bg-white'}`}
+          collapsed ? '' : 'border-b border-slate-200 dark:border-slate-800 '
+        }${embedded ? 'pb-3 mb-4' : 'px-4 sm:px-5 py-3.5 bg-white dark:bg-slate-900'}`}
       >
         <div className="flex items-start sm:items-center gap-2.5 min-w-0">
           {effectiveSelectorMode === 'rooms' ? (
-            <Building2 className="h-4 w-4 text-blue-900 shrink-0 mt-0.5 sm:mt-0" />
+            <Building2 className="h-4 w-4 text-blue-900 dark:text-sky-400 shrink-0 mt-0.5 sm:mt-0" />
           ) : (
-            <Calendar className="h-4 w-4 text-blue-900 shrink-0 mt-0.5 sm:mt-0" />
+            <Calendar className="h-4 w-4 text-blue-900 dark:text-sky-400 shrink-0 mt-0.5 sm:mt-0" />
           )}
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-50">{title}</h2>
               {pendingApprovalCount > 0 &&
                 (onPendingApprovalClick ? (
                   <button
@@ -481,9 +485,9 @@ export function ScheduleTimetable({
                     onClick={onPendingApprovalClick}
                     data-testid="pending-approval-jump"
                     title="Jump to Cross-Department Room Approval Requests"
-                    className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 hover:bg-amber-100 hover:border-amber-400 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 hover:bg-amber-100 hover:border-amber-400 dark:border-amber-700 dark:bg-amber-950/70 dark:text-amber-200 dark:hover:bg-amber-900/70 transition-colors cursor-pointer"
                   >
-                    <Clock className="h-3 w-3 text-amber-700" />
+                    <Clock className="h-3 w-3 text-amber-700 dark:text-amber-300" />
                     <span>{pendingApprovalCount} pending approval</span>
                   </button>
                 ) : (
@@ -495,7 +499,7 @@ export function ScheduleTimetable({
                 </StatusTag>
               )}
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               {bannerSubtitle} · {filteredClasses.length} scheduled{' '}
               {filteredClasses.length === 1 ? 'class' : 'classes'}
               {filteredPendingRequests.length > 0
@@ -546,7 +550,7 @@ export function ScheduleTimetable({
                   return (
                     <option key={room.id} value={'room:' + room.id}>
                       {room.name} ({room.building})
-                      {ownerNote ? ` — ${ownerNote}` : ''} ({count})
+                      {ownerNote ? ` - ${ownerNote}` : ''} ({count})
                     </option>
                   );
                 })}
@@ -586,14 +590,14 @@ export function ScheduleTimetable({
 
           <div className="flex flex-wrap items-center gap-1.5">
             {!collapsed && isMobile && (
-              <div className="inline-flex items-center rounded-lg bg-slate-100 p-0.5 border border-slate-200">
+              <div className="inline-flex items-center rounded-lg bg-slate-100 p-0.5 border border-slate-200 dark:bg-slate-800 dark:border-slate-700">
                 <button
                   type="button"
                   onClick={() => setMobileDisplayMode('agenda')}
                   className={`px-2.5 py-1 text-xs font-medium rounded-md cursor-pointer ${
                     mobileDisplayMode === 'agenda'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600'
+                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-50'
+                      : 'text-slate-600 dark:text-slate-300'
                   }`}
                 >
                   Agenda
@@ -603,8 +607,8 @@ export function ScheduleTimetable({
                   onClick={() => setMobileDisplayMode('grid')}
                   className={`px-2.5 py-1 text-xs font-medium rounded-md cursor-pointer ${
                     mobileDisplayMode === 'grid'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600'
+                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-50'
+                      : 'text-slate-600 dark:text-slate-300'
                   }`}
                 >
                   Grid
@@ -619,9 +623,9 @@ export function ScheduleTimetable({
                   onClick={() => handleExport('csv')}
                   aria-label={`Export ${title} (${bannerSubtitle}) as CSV`}
                   title="Export current schedule view as CSV spreadsheet"
-                  className="inline-flex items-center gap-1.5 h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 dark:hover:text-white transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" />
+                  <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                   <span>Export CSV</span>
                 </button>
                 <button
@@ -629,9 +633,9 @@ export function ScheduleTimetable({
                   onClick={() => handleExport('pdf')}
                   aria-label={`Export ${title} (${bannerSubtitle}) as PDF`}
                   title="Export current schedule view as PDF document"
-                  className="inline-flex items-center gap-1.5 h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 dark:hover:text-white transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  <FileText className="h-3.5 w-3.5 text-red-700" />
+                  <FileText className="h-3.5 w-3.5 text-red-700 dark:text-red-400" />
                   <span>Export PDF</span>
                 </button>
               </>
@@ -643,11 +647,11 @@ export function ScheduleTimetable({
                 onClick={onToggleCollapse}
                 aria-expanded={!collapsed}
                 aria-label={collapsed ? `Expand ${title}` : `Collapse ${title}`}
-                className="inline-flex items-center gap-1.5 h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 dark:hover:text-white transition-colors cursor-pointer whitespace-nowrap"
               >
                 <span>{collapsed ? 'Expand' : 'Collapse'}</span>
                 <ChevronDown
-                  className={`h-3.5 w-3.5 text-slate-500 transition-transform ${
+                  className={`h-3.5 w-3.5 text-slate-500 dark:text-slate-400 transition-transform ${
                     collapsed ? '' : 'rotate-180'
                   }`}
                 />
@@ -676,14 +680,14 @@ export function ScheduleTimetable({
         </div>
       ) : (
         <div
-          className={`overflow-x-auto bg-white ${
-            embedded ? 'rounded-lg border border-slate-300' : 'p-4'
+          className={`overflow-x-auto bg-white dark:bg-slate-900 ${
+            embedded ? 'rounded-lg border border-slate-300 dark:border-slate-700 p-3' : 'p-4'
           }`}
         >
           {previewRequest && (
             <div
               data-testid="pending-request-preview-bar"
-              className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-amber-400 bg-amber-50 px-4 py-2.5 text-xs text-amber-950"
+              className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-amber-400 bg-amber-50 px-4 py-2.5 text-xs text-amber-950 dark:border-amber-600 dark:bg-amber-950/70 dark:text-amber-100"
             >
               <div className="space-y-0.5">
                 <div className="flex flex-wrap items-center gap-2 font-semibold">
@@ -695,7 +699,7 @@ export function ScheduleTimetable({
                     {previewRequest.subject?.code} ({previewRequest.section?.name})
                   </span>
                 </div>
-                <div className="text-amber-900">
+                <div className="text-amber-900 dark:text-amber-200">
                   Room: <span className="font-semibold">{previewRequest.room?.name}</span> · Slot:{' '}
                   <span className="font-mono font-semibold">{previewRequest.scheduleSlot}</span> ·
                   Teacher:{' '}
@@ -731,7 +735,7 @@ export function ScheduleTimetable({
                   <button
                     type="button"
                     onClick={onClearPreviewRequest}
-                    className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-2.5 py-1 font-medium text-amber-900 hover:bg-amber-100 cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-2.5 py-1 font-medium text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-200 dark:hover:bg-amber-900/60 cursor-pointer"
                   >
                     Done Inspecting
                   </button>
@@ -744,24 +748,24 @@ export function ScheduleTimetable({
               data-testid={selection ? 'timetable-selection-bar' : 'timetable-selection-hint'}
               className={`mb-3 flex min-h-[46px] flex-wrap items-center justify-between gap-3 rounded-lg border px-3.5 py-2 text-xs transition-colors ${
                 selection
-                  ? 'border-blue-200 bg-blue-50'
-                  : 'border-slate-200 bg-slate-50/70'
+                  ? 'border-blue-200 bg-blue-50 text-blue-950 dark:border-blue-700/80 dark:bg-blue-950/60 dark:text-blue-100'
+                  : 'border-slate-200 bg-slate-50/70 text-slate-700 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300'
               }`}
             >
               {selection ? (
                 <>
-                  <div className="flex flex-wrap items-center gap-2 text-blue-950">
+                  <div className="flex flex-wrap items-center gap-2 text-blue-950 dark:text-blue-100">
                     <span className="font-semibold">Highlighted Slot:</span>
-                    <span className="rounded border border-blue-200 bg-white px-2 py-0.5 font-mono font-semibold text-blue-900">
+                    <span className="rounded border border-blue-200 bg-white px-2 py-0.5 font-mono font-semibold text-blue-900 dark:border-blue-700 dark:bg-slate-900 dark:text-sky-200">
                       {selection.formattedSlot}
                     </span>
                     {selectedRoom && (
-                      <span className="text-blue-900">
+                      <span className="text-blue-900 dark:text-blue-200">
                         · Room: <span className="font-semibold">{selectedRoom.name}</span>
                       </span>
                     )}
                     {selectedTeacher && (
-                      <span className="text-blue-900">
+                      <span className="text-blue-900 dark:text-blue-200">
                         · Teacher: <span className="font-semibold">{selectedTeacher.fullName}</span>
                       </span>
                     )}
@@ -801,7 +805,7 @@ export function ScheduleTimetable({
                       type="button"
                       onClick={clearSelection}
                       aria-label="Clear highlighted cells"
-                      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-slate-600 hover:bg-blue-100 hover:text-slate-900 font-medium cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-slate-600 hover:bg-blue-100 hover:text-slate-900 dark:text-slate-200 dark:hover:bg-blue-900/60 dark:hover:text-white font-medium cursor-pointer"
                     >
                       <X className="h-3.5 w-3.5" />
                       Clear
@@ -809,13 +813,15 @@ export function ScheduleTimetable({
                   </div>
                 </>
               ) : (
-                <div className="flex flex-wrap items-center justify-between gap-2 w-full text-slate-600">
+                <div className="flex flex-wrap items-center justify-between gap-2 w-full text-slate-700 dark:text-slate-300">
                   <span>
                     Click or drag across empty cells (for example{' '}
-                    <span className="font-mono font-medium text-slate-800">Monday 7:00 AM - 8:00 AM</span>
+                    <kbd className="rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono font-semibold text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-sky-200">
+                      Monday 7:00 AM - 8:00 AM
+                    </kbd>
                     ) to highlight a time slot, then directly add or configure a schedule.
                   </span>
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-[11px] text-slate-600 dark:text-slate-400">
                     Shift+click extends a selection
                   </span>
                 </div>
@@ -824,7 +830,7 @@ export function ScheduleTimetable({
           )}
 
           {filteredClasses.length === 0 && filteredPendingRequests.length === 0 && (
-            <div className="mb-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            <div className="mb-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300">
               No classes are currently assigned to {selectedRoom?.name ?? selectedTeacher?.fullName ?? 'this view'}.
               {enableSlotSelection ? ' Switch to Grid view or use the Assign Class form below to add a schedule.' : ''}
             </div>
@@ -862,12 +868,18 @@ export function ScheduleTimetable({
                           return (
                             <div
                               key={`${day}-${block.classId}-${block.compactTime}`}
-                              style={{
-                                backgroundColor: isPending ? '#FFFBEB' : block.color.bgHex,
-                                color: isPending ? '#78350F' : block.color.textHex ?? '#0F172A',
-                              }}
+                              style={
+                                isPending
+                                  ? undefined
+                                  : {
+                                      backgroundColor: block.color.bgHex,
+                                      color: block.color.textHex ?? '#0F172A',
+                                    }
+                              }
                               className={`px-3.5 py-3 flex items-start justify-between gap-3 text-xs ${
-                                isPending ? 'border-l-4 border-l-amber-500' : ''
+                                isPending
+                                  ? 'border-l-4 border-l-amber-500 bg-amber-50 text-amber-950 dark:bg-amber-950/75 dark:text-amber-100'
+                                  : 'dark:brightness-[0.94]'
                               }`}
                             >
                               <div className="min-w-0 space-y-0.5">
@@ -904,7 +916,7 @@ export function ScheduleTimetable({
                                   type="button"
                                   onClick={() => onEditClass(cls, block.day)}
                                   aria-label={`Edit ${block.subjectCode} ${block.sectionName}`}
-                                  className="shrink-0 inline-flex items-center gap-1 rounded-md border border-black/15 bg-white/80 px-2.5 py-1.5 text-[11px] font-medium text-slate-900 cursor-pointer"
+                                  className="shrink-0 inline-flex items-center gap-1 rounded-md border border-black/15 bg-white/85 px-2.5 py-1.5 text-[11px] font-medium text-slate-900 dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-100 cursor-pointer"
                                 >
                                   <Edit3 className="h-3 w-3" />
                                   Edit
@@ -923,68 +935,67 @@ export function ScheduleTimetable({
             <div className="overflow-x-auto">
               <table
                 data-testid="schedule-timetable-grid"
-            className={`w-full ${
-              totalColCount <= 13 ? 'min-w-[920px] table-fixed' : 'min-w-[1060px]'
-            } border-collapse border border-slate-400 text-xs ${
-              isDragging ? 'select-none' : ''
-            }`}
-          >
-            {totalColCount <= 13 && (
-              <colgroup>
-                <col className="w-[114px]" />
-                {grid.days.map((day) => {
-                  const laneCount = grid.dayLaneCounts[day];
-                  return Array.from({ length: laneCount }, (_, laneIdx) => (
-                    <React.Fragment key={`${day}-col-${laneIdx}`}>
-                      <col />
-                      <col className="w-[74px]" />
-                    </React.Fragment>
-                  ));
-                })}
-              </colgroup>
-            )}
-            <thead>
-              <tr>
-                <th
-                  colSpan={totalColCount}
-                  className="border-b border-slate-400 bg-slate-50/70 py-2 px-4 text-center text-sm font-bold tracking-tight text-slate-950"
-                >
-                  {semester} Schedule A.Y {academicYear}
-                  {selectedTeacher ? ` - ${selectedTeacher.fullName}` : ''}
-                  {selectedRoom ? ` - ${selectedRoom.name} (${selectedRoom.building})` : ''}
-                  {isAllRoomsView ? ' - Campus Room Schedules' : ''}
-                  {teacherTitle ? ` - ${teacherTitle}` : ''}
-                </th>
-              </tr>
-              <tr className="bg-slate-100/80 text-slate-800">
-                <th className="border border-slate-300 px-1.5 py-2 text-center text-[10.5px] font-bold tracking-wide uppercase whitespace-nowrap sticky left-0 bg-slate-100 z-10">
-                  TIME
-                </th>
-                {grid.days.map((day) => {
-                  const laneCount = grid.dayLaneCounts[day];
-                  return Array.from({ length: laneCount }, (_, laneIdx) => (
-                    <React.Fragment key={`${day}-hdr-${laneIdx}`}>
-                      <th className="border border-slate-300 px-1.5 py-2 text-center text-[10.5px] font-bold tracking-wide uppercase">
-                        {day}
-                      </th>
-                      <th className="border border-slate-300 px-1 py-2 text-center text-[10px] font-bold tracking-wide uppercase text-slate-600">
-                        {selectedRoomId ? 'TEACHER' : 'ROOM'}
-                      </th>
-                    </React.Fragment>
-                  ));
-                })}
-              </tr>
-            </thead>
-            <tbody>
-              {grid.rows.map((row, rowIndex) => (
-                <tr key={row.startMinutes} className="h-6">
-                  <td
-                    className={`border border-slate-300 px-1.5 py-0.5 text-center font-semibold text-[10px] font-mono tabular-nums text-slate-700 whitespace-nowrap sticky left-0 z-10 ${
-                      rowIndex % 2 === 0 ? 'bg-white' : 'bg-slate-50'
-                    }`}
-                  >
-                    {row.label}
-                  </td>
+                style={{ minWidth: `${minTableWidthPx}px` }}
+                className={`w-full table-fixed border-collapse border border-slate-400 dark:border-slate-700 text-xs ${
+                  isDragging ? 'select-none' : ''
+                }`}
+              >
+                <colgroup>
+                  <col className="w-[150px]" />
+                  {grid.days.map((day) => {
+                    const laneCount = grid.dayLaneCounts[day];
+                    return Array.from({ length: laneCount }, (_, laneIdx) => (
+                      <React.Fragment key={`${day}-col-${laneIdx}`}>
+                        <col />
+                        <col className="w-[74px]" />
+                      </React.Fragment>
+                    ));
+                  })}
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th
+                      colSpan={totalColCount}
+                      className="border-b border-slate-400 bg-slate-50/70 py-2 px-4 text-center text-sm font-bold tracking-tight text-slate-950 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    >
+                      {semester} Schedule A.Y {academicYear}
+                      {selectedTeacher ? ` - ${selectedTeacher.fullName}` : ''}
+                      {selectedRoom ? ` - ${selectedRoom.name} (${selectedRoom.building})` : ''}
+                      {isAllRoomsView ? ' - Campus Room Schedules' : ''}
+                      {teacherTitle ? ` - ${teacherTitle}` : ''}
+                    </th>
+                  </tr>
+                  <tr className="bg-slate-100/80 text-slate-800 dark:bg-slate-800 dark:text-slate-100">
+                    <th className="box-border w-[150px] min-w-[150px] border border-slate-300 px-2.5 py-2 text-center text-[10.5px] font-bold tracking-wide uppercase whitespace-nowrap overflow-hidden sticky left-0 bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 z-10">
+                      TIME
+                    </th>
+                    {grid.days.map((day) => {
+                      const laneCount = grid.dayLaneCounts[day];
+                      return Array.from({ length: laneCount }, (_, laneIdx) => (
+                        <React.Fragment key={`${day}-hdr-${laneIdx}`}>
+                          <th className="box-border border border-slate-300 px-1.5 py-2 text-center text-[10.5px] font-bold tracking-wide uppercase overflow-hidden dark:border-slate-700 dark:text-slate-100">
+                            {day}
+                          </th>
+                          <th className="box-border border border-slate-300 px-1 py-2 text-center text-[10px] font-bold tracking-wide uppercase text-slate-700 overflow-hidden dark:border-slate-700 dark:text-sky-200">
+                            {selectedRoomId ? 'TEACHER' : 'ROOM'}
+                          </th>
+                        </React.Fragment>
+                      ));
+                    })}
+                  </tr>
+                </thead>
+                <tbody>
+                  {grid.rows.map((row, rowIndex) => (
+                    <tr key={row.startMinutes} className="h-6">
+                      <td
+                        className={`box-border w-[150px] min-w-[150px] border border-slate-300 px-2.5 py-0.5 text-center font-semibold text-[10px] font-mono tabular-nums text-slate-700 whitespace-nowrap overflow-hidden sticky left-0 z-10 dark:border-slate-700 dark:text-slate-300 ${
+                          rowIndex % 2 === 0
+                            ? 'bg-white dark:bg-slate-900'
+                            : 'bg-slate-50 dark:bg-slate-950'
+                        }`}
+                      >
+                        {row.label}
+                      </td>
                   {grid.days.map((day) => {
                     const laneCount = grid.dayLaneCounts[day];
                     return Array.from({ length: laneCount }, (_, laneIdx) => {
@@ -996,39 +1007,37 @@ export function ScheduleTimetable({
                       if (block) {
                         const isPending = Boolean(block.isPendingApproval);
                         const isPreviewed = isPending && block.classId === previewRequestId;
-                        const cellBgHex = isPending
-                          ? isPreviewed
-                            ? '#FEF3C7'
-                            : '#FFFBEB'
-                          : block.color.bgHex;
-                        const cellTextHex = isPending
-                          ? '#78350F'
-                          : block.color.textHex ?? '#0F172A';
+                        const cellBgStyle = isPending
+                          ? undefined
+                          : { backgroundColor: block.color.bgHex };
+                        const cellRoomStyle = isPending
+                          ? undefined
+                          : {
+                              backgroundColor: block.color.bgHex,
+                              color: block.color.textHex ?? '#0F172A',
+                            };
                         const cellBorderClass = isPending
                           ? isPreviewed
-                            ? 'border-2 border-dashed border-amber-700 ring-2 ring-inset ring-amber-600'
-                            : 'border-2 border-dashed border-amber-500'
-                          : 'border border-slate-700/80';
+                            ? 'border-2 border-dashed border-amber-700 ring-2 ring-inset ring-amber-600 bg-amber-100 text-amber-950 dark:border-amber-400 dark:ring-amber-400 dark:bg-amber-900/80 dark:text-amber-100'
+                            : 'border-2 border-dashed border-amber-500 bg-amber-50 text-amber-950 dark:border-amber-500/80 dark:bg-amber-950/75 dark:text-amber-100'
+                          : 'border border-slate-700/80 dark:border-slate-950/80 dark:brightness-[0.94]';
                         return (
                           <React.Fragment key={key}>
                             <td
                               rowSpan={block.rowSpan}
-                              style={{ backgroundColor: cellBgHex }}
-                              className={`${cellBorderClass} p-0 align-middle overflow-hidden`}
+                              style={cellBgStyle}
+                              className={`${cellBorderClass} box-border p-0 align-middle overflow-hidden`}
                             >
                               {renderBlockContent(block)}
                             </td>
                             <td
                               rowSpan={block.rowSpan}
-                              style={{
-                                backgroundColor: cellBgHex,
-                                color: cellTextHex,
-                              }}
-                              className={`${cellBorderClass} px-1 py-1 text-center align-middle font-bold text-[10px] leading-tight break-words`}
+                              style={cellRoomStyle}
+                              className={`${cellBorderClass} box-border px-1 py-1 text-center align-middle font-bold text-[10px] leading-tight break-words overflow-hidden`}
                             >
                               <div>{selectedRoomId ? block.teacherName : block.roomName}</div>
                               {isPending && (
-                                <div className="mt-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-800">
+                                <div className="mt-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-900 dark:text-amber-200">
                                   Pending ({block.requestingDeptCode ?? 'Ext'})
                                 </div>
                               )}
@@ -1049,12 +1058,15 @@ export function ScheduleTimetable({
                         isHighlighted && selection && rowIndex === selection.startRowIndex
                       );
 
-                      const rowStripeBg = rowIndex % 2 === 0 ? 'bg-white' : 'bg-slate-50/50';
+                      const rowStripeBg =
+                        rowIndex % 2 === 0
+                          ? 'bg-white dark:bg-slate-900/80'
+                          : 'bg-slate-50/50 dark:bg-slate-900/45';
                       const emptyCellClass = isHighlighted
-                        ? 'border border-blue-700 bg-blue-100/90 text-blue-950 select-none cursor-pointer'
+                        ? 'box-border border border-blue-700 bg-blue-100/90 text-blue-950 dark:border-sky-400 dark:bg-sky-900/60 dark:text-sky-100 select-none cursor-pointer overflow-hidden'
                         : enableSlotSelection
-                          ? `border border-slate-200 ${rowStripeBg} hover:bg-blue-50/60 select-none cursor-crosshair transition-colors`
-                          : `border border-slate-200 ${rowStripeBg}`;
+                          ? `box-border border border-slate-200 dark:border-slate-800 ${rowStripeBg} hover:bg-blue-50/60 dark:hover:bg-sky-950/50 select-none cursor-crosshair transition-colors overflow-hidden`
+                          : `box-border border border-slate-200 dark:border-slate-800 ${rowStripeBg} overflow-hidden`;
 
                       return (
                         <React.Fragment key={key}>
@@ -1077,7 +1089,7 @@ export function ScheduleTimetable({
                             className={emptyCellClass}
                           >
                             {isSelectionStartRow && selection ? (
-                              <div className="px-1.5 py-0.5 text-center font-mono text-[10px] font-semibold text-blue-900 truncate">
+                              <div className="px-1.5 py-0.5 text-center font-mono text-[10px] font-semibold text-blue-900 dark:text-sky-100 truncate">
                                 {selection.formattedSlot}
                               </div>
                             ) : null}
@@ -1100,7 +1112,7 @@ export function ScheduleTimetable({
                             className={emptyCellClass}
                           >
                             {isSelectionStartRow && selectedRoom ? (
-                              <div className="px-1 text-center text-[10px] font-semibold text-blue-900 truncate">
+                              <div className="px-1 text-center text-[10px] font-semibold text-blue-900 dark:text-sky-100 truncate">
                                 {selectedRoom.name}
                               </div>
                             ) : null}
@@ -1134,7 +1146,7 @@ export function ScheduleTimetable({
   }
 
   return (
-    <Surface id={id} className="overflow-hidden scroll-mt-20">
+    <Surface id={id} className="overflow-hidden scroll-mt-24">
       {innerContent}
     </Surface>
   );

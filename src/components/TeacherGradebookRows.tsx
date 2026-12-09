@@ -99,10 +99,10 @@ export const GradebookMobileCard = React.memo(function GradebookMobileCard({
               title={flagInfo.reasons.join(' · ')}
               className={`mt-1 inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold cursor-pointer transition-colors hover:brightness-95 focus-visible:outline-2 focus-visible:outline-blue-700 ${
                 flagInfo.riskLevel === 'critical'
-                  ? 'bg-red-100 text-red-800 border border-red-200'
+                  ? 'bg-red-100 text-red-800 border border-red-200 dark:bg-red-950/75 dark:text-red-200 dark:border-red-800'
                   : flagInfo.riskLevel === 'warning'
-                    ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                    : 'bg-sky-100 text-sky-800 border border-sky-200'
+                    ? 'bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-950/75 dark:text-amber-200 dark:border-amber-800'
+                    : 'bg-sky-100 text-sky-800 border border-sky-200 dark:bg-sky-950/75 dark:text-sky-200 dark:border-sky-800'
               }`}
             >
               <AlertTriangle className="h-3 w-3" />
@@ -131,7 +131,9 @@ export const GradebookMobileCard = React.memo(function GradebookMobileCard({
 
       <div
         className={`rounded-lg border p-2.5 space-y-2 ${
-          highlightQa ? 'border-red-300 bg-red-50/70' : 'border-slate-200 bg-blue-50/25'
+          highlightQa
+            ? 'border-red-300 bg-red-50/70 dark:border-red-700 dark:bg-red-950/45'
+            : 'border-slate-200 bg-blue-50/25 dark:border-slate-700 dark:bg-blue-950/25'
         }`}
       >
         <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-blue-950">
@@ -156,7 +158,7 @@ export const GradebookMobileCard = React.memo(function GradebookMobileCard({
               onChange={(e) =>
                 onGradeCellChange(student.id, 'qaScore', e.target.value)
               }
-              className="h-9 w-full rounded border border-slate-300 bg-white px-2 text-right font-mono tabular-nums text-xs"
+              className="h-9 w-full rounded border border-slate-300 bg-white px-2 text-right font-mono tabular-nums text-xs dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
             />
           </div>
           <div>
@@ -172,7 +174,7 @@ export const GradebookMobileCard = React.memo(function GradebookMobileCard({
               onChange={(e) =>
                 onGradeCellChange(student.id, 'profScore', e.target.value)
               }
-              className="h-9 w-full rounded border border-slate-300 bg-white px-2 text-right font-mono tabular-nums text-xs"
+              className="h-9 w-full rounded border border-slate-300 bg-white px-2 text-right font-mono tabular-nums text-xs dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
             />
           </div>
         </div>
@@ -180,7 +182,9 @@ export const GradebookMobileCard = React.memo(function GradebookMobileCard({
 
       <div
         className={`rounded-lg border p-2.5 space-y-2 ${
-          highlightAtt ? 'border-red-300 bg-red-50/70' : 'border-slate-200 bg-emerald-50/25'
+          highlightAtt
+            ? 'border-red-300 bg-red-50/70 dark:border-red-700 dark:bg-red-950/45'
+            : 'border-slate-200 bg-emerald-50/25 dark:border-slate-700 dark:bg-emerald-950/25'
         }`}
       >
         <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-emerald-950">
@@ -205,7 +209,7 @@ export const GradebookMobileCard = React.memo(function GradebookMobileCard({
               onChange={(e) =>
                 onGradeCellChange(student.id, 'attScore', e.target.value)
               }
-              className="h-9 w-full rounded border border-slate-300 bg-white px-2 text-right font-mono tabular-nums text-xs"
+              className="h-9 w-full rounded border border-slate-300 bg-white px-2 text-right font-mono tabular-nums text-xs dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
             />
           </div>
           <div>
@@ -221,7 +225,7 @@ export const GradebookMobileCard = React.memo(function GradebookMobileCard({
               onChange={(e) =>
                 onGradeCellChange(student.id, 'attitudeScore', e.target.value)
               }
-              className="h-9 w-full rounded border border-slate-300 bg-white px-2 text-right font-mono tabular-nums text-xs"
+              className="h-9 w-full rounded border border-slate-300 bg-white px-2 text-right font-mono tabular-nums text-xs dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
             />
           </div>
         </div>
@@ -229,7 +233,9 @@ export const GradebookMobileCard = React.memo(function GradebookMobileCard({
 
       <div
         className={`rounded-lg border p-2.5 space-y-2 ${
-          highlightExam ? 'border-red-300 bg-red-50/70' : 'border-slate-200 bg-amber-50/25'
+          highlightExam
+            ? 'border-red-300 bg-red-50/70 dark:border-red-700 dark:bg-red-950/45'
+            : 'border-slate-200 bg-amber-50/25 dark:border-slate-700 dark:bg-amber-950/25'
         }`}
       >
         <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-amber-950">
@@ -254,7 +260,7 @@ export const GradebookMobileCard = React.memo(function GradebookMobileCard({
               onChange={(e) =>
                 onGradeCellChange(student.id, 'examScore', e.target.value)
               }
-              className="h-9 w-full rounded border border-slate-300 bg-white px-2 text-right font-mono tabular-nums text-xs"
+              className="h-9 w-full rounded border border-slate-300 bg-white px-2 text-right font-mono tabular-nums text-xs dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
             />
           </div>
           <div>
@@ -269,7 +275,7 @@ export const GradebookMobileCard = React.memo(function GradebookMobileCard({
               onChange={(e) =>
                 onGradeCellChange(student.id, 'adjustment', e.target.value)
               }
-              className="h-9 w-full rounded border border-slate-300 bg-white px-2 text-right font-mono tabular-nums text-xs"
+              className="h-9 w-full rounded border border-slate-300 bg-white px-2 text-right font-mono tabular-nums text-xs dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
             />
           </div>
         </div>
@@ -366,8 +372,8 @@ export const GradebookDesktopRow = React.memo(function GradebookDesktopRow({
             aria-label={`${student.fullName} ${field}`}
             value={input[field]}
             onChange={(e) => onGradeCellChange(student.id, field, e.target.value)}
-            className={`w-14 rounded border bg-white px-1.5 py-1 text-right font-mono tabular-nums text-xs text-slate-900 focus:border-blue-800 focus:outline-none ${
-              highlightQa ? 'border-red-400 ring-1 ring-red-300' : 'border-slate-200'
+            className={`w-14 rounded border bg-white px-1.5 py-1 text-right font-mono tabular-nums text-xs text-slate-900 focus:border-blue-800 focus:outline-none dark:bg-slate-900 dark:text-slate-100 dark:focus:border-sky-400 ${
+              highlightQa ? 'border-red-400 ring-1 ring-red-300 dark:border-red-500 dark:ring-red-500/40' : 'border-slate-200 dark:border-slate-700'
             }`}
           />
         </td>
@@ -402,8 +408,8 @@ export const GradebookDesktopRow = React.memo(function GradebookDesktopRow({
           aria-label={`${student.fullName} attScore`}
           value={input.attScore}
           onChange={(e) => onGradeCellChange(student.id, 'attScore', e.target.value)}
-          className={`w-14 rounded border bg-white px-1.5 py-1 text-right font-mono tabular-nums text-xs text-slate-900 focus:border-blue-800 focus:outline-none ${
-            highlightAtt ? 'border-red-400 ring-1 ring-red-300' : 'border-slate-200'
+          className={`w-14 rounded border bg-white px-1.5 py-1 text-right font-mono tabular-nums text-xs text-slate-900 focus:border-blue-800 focus:outline-none dark:bg-slate-900 dark:text-slate-100 dark:focus:border-sky-400 ${
+            highlightAtt ? 'border-red-400 ring-1 ring-red-300 dark:border-red-500 dark:ring-red-500/40' : 'border-slate-200 dark:border-slate-700'
           }`}
         />
       </td>
@@ -417,8 +423,8 @@ export const GradebookDesktopRow = React.memo(function GradebookDesktopRow({
           onChange={(e) =>
             onGradeCellChange(student.id, 'attitudeScore', e.target.value)
           }
-          className={`w-14 rounded border bg-white px-1.5 py-1 text-right font-mono tabular-nums text-xs text-slate-900 focus:border-blue-800 focus:outline-none ${
-            highlightAtt ? 'border-red-400 ring-1 ring-red-300' : 'border-slate-200'
+          className={`w-14 rounded border bg-white px-1.5 py-1 text-right font-mono tabular-nums text-xs text-slate-900 focus:border-blue-800 focus:outline-none dark:bg-slate-900 dark:text-slate-100 dark:focus:border-sky-400 ${
+            highlightAtt ? 'border-red-400 ring-1 ring-red-300 dark:border-red-500 dark:ring-red-500/40' : 'border-slate-200 dark:border-slate-700'
           }`}
         />
       </td>
@@ -452,8 +458,8 @@ export const GradebookDesktopRow = React.memo(function GradebookDesktopRow({
           aria-label={`${student.fullName} examScore`}
           value={input.examScore}
           onChange={(e) => onGradeCellChange(student.id, 'examScore', e.target.value)}
-          className={`w-14 rounded border bg-white px-1.5 py-1 text-right font-mono tabular-nums text-xs text-slate-900 focus:border-blue-800 focus:outline-none ${
-            highlightExam ? 'border-red-400 ring-1 ring-red-300' : 'border-slate-200'
+          className={`w-14 rounded border bg-white px-1.5 py-1 text-right font-mono tabular-nums text-xs text-slate-900 focus:border-blue-800 focus:outline-none dark:bg-slate-900 dark:text-slate-100 dark:focus:border-sky-400 ${
+            highlightExam ? 'border-red-400 ring-1 ring-red-300 dark:border-red-500 dark:ring-red-500/40' : 'border-slate-200 dark:border-slate-700'
           }`}
         />
       </td>
@@ -492,7 +498,7 @@ export const GradebookDesktopRow = React.memo(function GradebookDesktopRow({
           aria-label={`${student.fullName} adjustment`}
           value={input.adjustment}
           onChange={(e) => onGradeCellChange(student.id, 'adjustment', e.target.value)}
-          className="w-14 rounded border border-slate-200 bg-white px-1.5 py-1 text-right font-mono tabular-nums text-xs text-slate-900 focus:border-blue-800 focus:outline-none"
+          className="w-14 rounded border border-slate-200 bg-white px-1.5 py-1 text-right font-mono tabular-nums text-xs text-slate-900 focus:border-blue-800 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-sky-400"
         />
       </td>
       <td
@@ -613,7 +619,7 @@ export const SemestralAverageMobileCard = React.memo(function SemestralAverageMo
         </div>
       </div>
 
-      <div className="grid grid-cols-3 min-[420px]:grid-cols-5 gap-1.5 rounded-lg border border-slate-200/80 bg-white/80 p-2 text-center">
+      <div className="grid grid-cols-3 min-[420px]:grid-cols-5 gap-1.5 rounded-lg border border-slate-200/80 bg-white/80 dark:border-slate-700 dark:bg-slate-800/70 p-2 text-center">
         {GRADING_PERIODS.map((p) => (
           <div key={p}>
             <div className="text-[10px] text-slate-500 truncate">

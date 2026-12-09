@@ -455,10 +455,10 @@ export function ProgramHeadView({
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-bold tracking-tight text-slate-900">
+        <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
           {myDept?.name ?? 'Department'} Administration
         </h1>
-        <p className="mt-0.5 text-sm text-slate-600">
+        <p className="mt-1 text-sm leading-snug text-slate-600 dark:text-slate-300">
           Program Head: {user.fullName} · Scoped strictly to {myDept?.code}
         </p>
       </div>

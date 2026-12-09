@@ -160,18 +160,18 @@ export function StudentLocationDialog({
         )}
 
         {!selectedStudentId ? (
-          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-8 text-center text-xs text-slate-600">
+          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-800/60 p-8 text-center text-xs text-slate-600 dark:text-slate-300">
             Select a student above to view their enrolled subjects and class schedule.
           </div>
         ) : loading && !detail ? (
           <div className="space-y-3">
-            <div className="h-20 rounded-xl border border-slate-200 bg-slate-100 animate-pulse" />
-            <div className="h-44 rounded-xl border border-slate-200 bg-slate-100 animate-pulse" />
+            <div className="h-20 rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-800 dark:bg-slate-800/70 animate-pulse" />
+            <div className="h-44 rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-800 dark:bg-slate-800/70 animate-pulse" />
           </div>
         ) : detail ? (
           <>
             {/* Student Header Strip */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 dark:border-slate-700 dark:bg-slate-800/70 px-4 py-3 text-xs">
               <div className="min-w-0 space-y-0.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-bold text-slate-900">
@@ -219,7 +219,7 @@ export function StudentLocationDialog({
               </div>
 
               {weeklySchedule.days.length === 0 ? (
-                <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-5 text-center text-xs text-slate-500">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60 px-4 py-5 text-center text-xs text-slate-500 dark:text-slate-400">
                   No active scheduled classes for this student in {detail.semester} · A.Y {detail.academicYear}.
                 </div>
               ) : (
@@ -227,9 +227,9 @@ export function StudentLocationDialog({
                   {weeklySchedule.days.map((group) => (
                     <div
                       key={group.day}
-                      className="rounded-xl border border-slate-200 bg-white overflow-hidden"
+                      className="rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900 overflow-hidden"
                     >
-                      <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/90 px-3 py-1.5">
+                      <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/90 dark:border-slate-800 dark:bg-slate-800/80 px-3 py-1.5">
                         <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-700">
                           {group.day}
                         </span>
@@ -304,7 +304,7 @@ export function StudentLocationDialog({
                                   isDropped ? 'line-through text-slate-500' : 'text-slate-900'
                                 }`}
                               >
-                                {sub.subjectCode} — {sub.subjectTitle}
+                                {sub.subjectCode} - {sub.subjectTitle}
                               </span>
                               <StatusTag tone="neutral">{sub.sectionName}</StatusTag>
                               {isDropped ? (

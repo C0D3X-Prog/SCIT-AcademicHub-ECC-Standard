@@ -435,7 +435,7 @@ export function HistoryLogsSection({
                   <option value="all">All Departments</option>
                   {departments.map((dept) => (
                     <option key={dept.id} value={dept.id}>
-                      {dept.code} — {dept.name}
+                      {dept.code} - {dept.name}
                     </option>
                   ))}
                 </Select>

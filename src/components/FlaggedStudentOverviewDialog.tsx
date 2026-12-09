@@ -56,7 +56,7 @@ export function FlaggedStudentOverviewDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title={`Flagged Overview — ${student.studentName}`}
+      title={`Flagged Overview - ${student.studentName}`}
       description={`Masterlist #${student.masterlistNo} · Student ID: ${student.identifier}`}
       maxWidth="max-w-2xl"
     >
@@ -80,7 +80,7 @@ export function FlaggedStudentOverviewDialog({
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-800/70 p-2.5">
             <div className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
               Standing
             </div>
@@ -100,7 +100,7 @@ export function FlaggedStudentOverviewDialog({
             </div>
           </div>
 
-          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-800/70 p-2.5">
             <div className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
               Absences
             </div>
@@ -120,7 +120,7 @@ export function FlaggedStudentOverviewDialog({
             </div>
           </div>
 
-          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-800/70 p-2.5">
             <div className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
               Lowest Period
             </div>
@@ -134,7 +134,7 @@ export function FlaggedStudentOverviewDialog({
             </div>
           </div>
 
-          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-800/70 p-2.5">
             <div className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
               Checklist Status
             </div>
@@ -151,10 +151,10 @@ export function FlaggedStudentOverviewDialog({
         <div
           className={`rounded-xl border p-3.5 space-y-2 ${
             isCritical
-              ? 'border-red-200 bg-red-50/80 text-red-950'
+              ? 'border-red-200 bg-red-50/80 text-red-950 dark:border-red-800 dark:bg-red-950/60 dark:text-red-100'
               : isWarning
-                ? 'border-amber-200 bg-amber-50/80 text-amber-950'
-                : 'border-sky-200 bg-sky-50/80 text-sky-950'
+                ? 'border-amber-200 bg-amber-50/80 text-amber-950 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-100'
+                : 'border-sky-200 bg-sky-50/80 text-sky-950 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-100'
           }`}
         >
           <div className="flex items-center gap-1.5 text-xs font-semibold">
@@ -192,10 +192,10 @@ export function FlaggedStudentOverviewDialog({
                     : BookOpen;
               const styleClass =
                 sc.tone === 'danger'
-                  ? 'border-red-200 bg-red-50/60 hover:bg-red-100/70 text-red-950'
+                  ? 'border-red-200 bg-red-50/60 hover:bg-red-100/70 text-red-950 dark:border-red-800 dark:bg-red-950/50 dark:hover:bg-red-900/60 dark:text-red-100'
                   : sc.tone === 'warning'
-                    ? 'border-amber-200 bg-amber-50/60 hover:bg-amber-100/70 text-amber-950'
-                    : 'border-blue-200 bg-blue-50/50 hover:bg-blue-100/70 text-blue-950';
+                    ? 'border-amber-200 bg-amber-50/60 hover:bg-amber-100/70 text-amber-950 dark:border-amber-800 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 dark:text-amber-100'
+                    : 'border-blue-200 bg-blue-50/50 hover:bg-blue-100/70 text-blue-950 dark:border-blue-800 dark:bg-blue-950/50 dark:hover:bg-blue-900/60 dark:text-blue-100';
               return (
                 <button
                   key={sc.id}
@@ -245,8 +245,8 @@ export function FlaggedStudentOverviewDialog({
                   aria-label={`Open ${item.period} gradebook for ${student.studentName}`}
                   className={`rounded-lg border px-2.5 py-2 text-left transition-colors cursor-pointer ${
                     !item.passed || item.isLowest
-                      ? 'border-red-300 bg-red-50/70 hover:bg-red-100/70 text-red-950'
-                      : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-900'
+                      ? 'border-red-300 bg-red-50/70 hover:bg-red-100/70 text-red-950 dark:border-red-800 dark:bg-red-950/55 dark:hover:bg-red-900/60 dark:text-red-100'
+                      : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-900 dark:border-slate-700 dark:bg-slate-800/70 dark:hover:bg-slate-800 dark:text-slate-100'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1 text-[10px] font-medium">
@@ -304,10 +304,10 @@ export function FlaggedStudentOverviewDialog({
         )}
 
         {/* Permits Summary + Checklist Jump */}
-        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 space-y-2">
+        <div className="rounded-lg border border-slate-200 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-800/70 p-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-900">
-              Exam Permits (Prelim – Final)
+            <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+              Exam Permits (Prelim - Final)
             </span>
             <button
               type="button"
@@ -327,8 +327,8 @@ export function FlaggedStudentOverviewDialog({
                   key={p}
                   className={`flex items-center justify-center gap-1 rounded border px-1.5 py-1 text-[10px] font-medium ${
                     checked
-                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                      : 'border-slate-200 bg-white text-slate-500'
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200'
+                      : 'border-slate-200 bg-white text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
                   }`}
                 >
                   {checked ? (

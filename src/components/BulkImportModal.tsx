@@ -102,7 +102,7 @@ export function BulkImportModal({
       maxWidth={mode === 'student' ? 'max-w-4xl' : 'max-w-3xl'}
     >
       <div className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/70 px-4 py-3">
           <div className="text-xs text-slate-600">
             {mode === 'student'
               ? 'Download the Excel template first. Required: Student ID, Full Name, Email, Course, and Year (1-6). Optional: RFID (nullable; can be added later).'
@@ -120,7 +120,7 @@ export function BulkImportModal({
           </Button>
         </div>
 
-        <label className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-4 sm:px-6 py-6 sm:py-8 text-center hover:border-blue-700 hover:bg-slate-50/60 transition-colors cursor-pointer">
+        <label className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-4 sm:px-6 py-6 sm:py-8 text-center hover:border-blue-700 hover:bg-slate-50/60 dark:border-slate-700 dark:bg-slate-900/70 dark:hover:border-sky-400 dark:hover:bg-slate-800/60 transition-colors cursor-pointer">
           <Upload className="h-6 w-6 text-blue-900 mb-2" />
           <span className="text-sm font-medium text-slate-900">
             {fileName ? fileName : 'Select Excel Workbook (.xlsx, .xls, .csv)'}
@@ -160,8 +160,8 @@ export function BulkImportModal({
               role="status"
               className={`rounded-lg border border-l-4 px-4 py-3 shadow-sm ${
                 hasSuccess
-                  ? 'border-emerald-200 border-l-emerald-600 bg-emerald-50 text-emerald-950'
-                  : 'border-amber-200 border-l-amber-500 bg-amber-50 text-amber-950'
+                  ? 'border-emerald-200 border-l-emerald-600 bg-emerald-50 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-100'
+                  : 'border-amber-200 border-l-amber-500 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/70 dark:text-amber-100'
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -195,7 +195,7 @@ export function BulkImportModal({
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
                   Skipped Rows ({importResult.skipped.length})
                 </div>
-                <div className="max-h-44 overflow-y-auto rounded-md border border-slate-200/90 bg-white divide-y divide-slate-100">
+                <div className="max-h-44 overflow-y-auto rounded-md border border-slate-200/90 bg-white divide-y divide-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:divide-slate-800">
                   {importResult.skipped.map((item, idx) => (
                     <div
                       key={`${item.identifier}-${idx}`}

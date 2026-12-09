@@ -15,18 +15,19 @@ export function Button({
   ...props
 }: ButtonProps) {
   const base =
-    'inline-flex items-center justify-center gap-2 font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:opacity-50 disabled:pointer-events-none cursor-pointer';
+    'inline-flex items-center justify-center gap-2 font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:focus-visible:outline-sky-400 disabled:opacity-50 disabled:pointer-events-none cursor-pointer';
   const sizes = {
     sm: 'h-9 px-3 text-xs',
     md: 'h-10 px-4 text-sm',
   };
   const variants = {
-    primary: 'bg-blue-900 text-white hover:bg-blue-800',
-    secondary: 'bg-slate-900 text-white hover:bg-slate-800',
+    primary: 'bg-blue-900 text-white hover:bg-blue-800 dark:bg-blue-700 dark:hover:bg-blue-600',
+    secondary: 'bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600',
     outline:
-      'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50',
-    ghost: 'text-slate-700 hover:bg-slate-100 hover:text-slate-900',
-    danger: 'bg-red-600 text-white hover:bg-red-700',
+      'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700',
+    ghost:
+      'text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white',
+    danger: 'bg-red-600 text-white hover:bg-red-700 dark:bg-red-700 dark:hover:bg-red-600',
   };
 
   return (
@@ -46,7 +47,7 @@ export const Input = React.forwardRef<
     <input
       ref={ref}
       className={cn(
-        'h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-800/15 disabled:bg-slate-100 disabled:text-slate-500',
+        'h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-800/15 disabled:bg-slate-100 disabled:text-slate-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-400 dark:focus:border-sky-400 dark:focus:ring-sky-400/20 dark:disabled:bg-slate-800 dark:disabled:text-slate-400',
         className
       )}
       {...props}
@@ -62,7 +63,7 @@ export function Select({
   return (
     <select
       className={cn(
-        'h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-800/15 disabled:bg-slate-100',
+        'h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-800/15 disabled:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-sky-400 dark:focus:ring-sky-400/20 dark:disabled:bg-slate-800',
         className
       )}
       {...props}
@@ -78,7 +79,7 @@ export function Label({
 }: React.LabelHTMLAttributes<HTMLLabelElement>) {
   return (
     <label
-      className={cn('block text-xs font-medium text-slate-700 mb-1.5', className)}
+      className={cn('block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5', className)}
       {...props}
     />
   );
@@ -92,7 +93,7 @@ export function Surface({
   return (
     <div
       className={cn(
-        'bg-white border border-slate-200 rounded-xl',
+        'bg-white border border-slate-200 rounded-xl dark:bg-slate-900 dark:border-slate-800',
         className
       )}
       {...props}
@@ -115,11 +116,11 @@ export function StatusTag({
   className?: string;
 }) {
   const styles = {
-    neutral: 'bg-slate-100 text-slate-700 border-slate-200',
-    success: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-    warning: 'bg-amber-50 text-amber-800 border-amber-200',
-    danger: 'bg-red-50 text-red-800 border-red-200',
-    info: 'bg-blue-50 text-blue-900 border-blue-200',
+    neutral: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700',
+    success: 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-200 dark:border-emerald-800',
+    warning: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/70 dark:text-amber-200 dark:border-amber-800',
+    danger: 'bg-red-50 text-red-800 border-red-200 dark:bg-red-950/70 dark:text-red-200 dark:border-red-800',
+    info: 'bg-blue-50 text-blue-900 border-blue-200 dark:bg-blue-950/70 dark:text-sky-200 dark:border-blue-800',
   };
   return (
     <span
@@ -162,34 +163,34 @@ export function Dialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 p-2.5 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 dark:bg-slate-950/75 p-2.5 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="dialog-title"
     >
       <div
         className={cn(
-          'w-full rounded-xl bg-white border border-slate-200 shadow-lg max-h-[92vh] sm:max-h-[90vh] flex flex-col',
+          'w-full rounded-xl bg-white border border-slate-200 dark:bg-slate-900 dark:border-slate-700 shadow-lg max-h-[92vh] sm:max-h-[90vh] flex flex-col',
           maxWidth
         )}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 sm:px-6 py-3.5 sm:py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3.5 sm:py-4">
           <div className="min-w-0">
             <h2
               id="dialog-title"
-              className="text-base font-semibold text-slate-900 break-words"
+              className="text-base font-semibold text-slate-900 dark:text-slate-50 break-words"
             >
               {title}
             </h2>
             {description && (
-              <p className="mt-1 text-xs text-slate-600">{description}</p>
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{description}</p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100 cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -240,27 +241,27 @@ export function NotificationBanner({
 
   const toneConfig = {
     success: {
-      container: 'border-emerald-200 border-l-emerald-600 bg-emerald-50 text-emerald-900',
+      container: 'border-emerald-200 border-l-emerald-600 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:border-l-emerald-500 dark:bg-emerald-950/95 dark:text-emerald-100',
       icon: CheckCircle2,
-      iconClass: 'text-emerald-600',
+      iconClass: 'text-emerald-600 dark:text-emerald-400',
       defaultTitle: 'Notification',
     },
     danger: {
-      container: 'border-red-200 border-l-red-600 bg-red-50 text-red-900',
+      container: 'border-red-200 border-l-red-600 bg-red-50 text-red-900 dark:border-red-800 dark:border-l-red-500 dark:bg-red-950/95 dark:text-red-100',
       icon: AlertCircle,
-      iconClass: 'text-red-600',
+      iconClass: 'text-red-600 dark:text-red-400',
       defaultTitle: 'Action Required',
     },
     warning: {
-      container: 'border-amber-200 border-l-amber-600 bg-amber-50 text-amber-900',
+      container: 'border-amber-200 border-l-amber-600 bg-amber-50 text-amber-900 dark:border-amber-800 dark:border-l-amber-500 dark:bg-amber-950/95 dark:text-amber-100',
       icon: AlertTriangle,
-      iconClass: 'text-amber-600',
+      iconClass: 'text-amber-600 dark:text-amber-400',
       defaultTitle: 'Notice',
     },
     info: {
-      container: 'border-blue-200 border-l-blue-700 bg-blue-50 text-blue-900',
+      container: 'border-blue-200 border-l-blue-700 bg-blue-50 text-blue-900 dark:border-blue-800 dark:border-l-sky-400 dark:bg-blue-950/95 dark:text-blue-100',
       icon: Info,
-      iconClass: 'text-blue-700',
+      iconClass: 'text-blue-700 dark:text-sky-400',
       defaultTitle: 'Update',
     },
   }[notification.tone];

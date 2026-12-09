@@ -25,14 +25,14 @@ export function MetricBar({
 
   return (
     <div className="inline-flex items-center gap-2 min-w-[108px]">
-      <div className="h-1.5 flex-1 rounded-full bg-slate-200 overflow-hidden">
+      <div className="h-1.5 flex-1 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
         <div
           className={`h-full rounded-full ${fillClass}`}
           style={{ width: `${clamped}%` }}
         />
       </div>
       {showLabel && (
-        <span className="font-mono tabular-nums text-xs text-slate-800 w-12 text-right">
+        <span className="font-mono tabular-nums text-xs text-slate-800 dark:text-slate-200 w-12 text-right">
           {value.toFixed(1)}%
         </span>
       )}
@@ -58,10 +58,10 @@ export function GradeDistributionBars({
   }
 
   const barColors: Record<GradeBandBucket['tone'], string> = {
-    success: 'bg-emerald-600',
-    info: 'bg-blue-800',
+    success: 'bg-emerald-600 dark:bg-emerald-500',
+    info: 'bg-blue-800 dark:bg-sky-500',
     warning: 'bg-amber-500',
-    danger: 'bg-red-600',
+    danger: 'bg-red-600 dark:bg-red-500',
   };
 
   return (
@@ -69,12 +69,12 @@ export function GradeDistributionBars({
       {bands.map((band) => (
         <div key={band.id} className="space-y-1">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-slate-800">{band.label}</span>
-            <span className="font-mono tabular-nums text-slate-600">
+            <span className="font-medium text-slate-800 dark:text-slate-200">{band.label}</span>
+            <span className="font-mono tabular-nums text-slate-600 dark:text-slate-300">
               {band.count} {band.count === 1 ? 'student' : 'students'} ({band.percent.toFixed(1)}%)
             </span>
           </div>
-          <div className="h-2.5 w-full rounded bg-slate-100 overflow-hidden">
+          <div className="h-2.5 w-full rounded bg-slate-100 dark:bg-slate-800 overflow-hidden">
             <div
               className={`h-full rounded ${barColors[band.tone]} transition-all`}
               style={{ width: `${Math.max(band.count > 0 ? 3 : 0, band.percent)}%` }}
@@ -153,7 +153,7 @@ export function PeriodPerformanceChart({
                 y1={y}
                 x2={width - padRight}
                 y2={y}
-                stroke={isPassing ? '#DC2626' : '#E2E8F0'}
+                className={isPassing ? 'stroke-red-600 dark:stroke-red-400' : 'stroke-slate-200 dark:stroke-slate-700'}
                 strokeWidth={isPassing ? 1.25 : 1}
                 strokeDasharray={isPassing ? '4 4' : undefined}
               />
@@ -202,7 +202,7 @@ export function PeriodPerformanceChart({
                 width={barW}
                 height={plotH}
                 rx={4}
-                fill="#F8FAFC"
+                className="fill-slate-50 dark:fill-slate-800/70"
               />
               {hasVal ? (
                 <>
@@ -212,14 +212,18 @@ export function PeriodPerformanceChart({
                     width={barW}
                     height={Math.max(2, barH)}
                     rx={4}
-                    fill={belowPassing ? '#EF4444' : '#1E3A8A'}
+                    className={
+                      belowPassing
+                        ? 'fill-red-500 dark:fill-red-500'
+                        : 'fill-blue-900 dark:fill-sky-400'
+                    }
                     fillOpacity={0.85}
                   />
                   <text
                     x={cx}
                     y={topY - 6}
                     textAnchor="middle"
-                    className="text-[10.5px] font-mono font-semibold fill-slate-900"
+                    className="text-[10.5px] font-mono font-semibold fill-slate-900 dark:fill-slate-100"
                   >
                     {t.averageGrade!.toFixed(1)}
                   </text>
@@ -238,7 +242,7 @@ export function PeriodPerformanceChart({
                 x={cx}
                 y={height - 10}
                 textAnchor="middle"
-                className="text-[11px] font-medium fill-slate-700"
+                className="text-[11px] font-medium fill-slate-700 dark:fill-slate-300"
               >
                 {t.period}
               </text>
@@ -250,7 +254,7 @@ export function PeriodPerformanceChart({
         {linePoints.length > 1 && (
           <polyline
             fill="none"
-            stroke="#0F172A"
+            className="stroke-slate-900 dark:stroke-slate-100"
             strokeWidth={1.75}
             points={polylineStr}
           />
@@ -261,8 +265,7 @@ export function PeriodPerformanceChart({
             cx={p.cx}
             cy={p.cy}
             r={3.5}
-            fill="#FFFFFF"
-            stroke="#0F172A"
+            className="fill-white stroke-slate-900 dark:fill-slate-900 dark:stroke-slate-100"
             strokeWidth={2}
           />
         ))}

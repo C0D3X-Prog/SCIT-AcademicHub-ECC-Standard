@@ -38,6 +38,10 @@ export default function App() {
   const [teacherTab, setTeacherTab] = useState<TeacherTab>('gradebook');
   const [studentTab, setStudentTab] = useState<'grades' | 'attendance'>('grades');
 
+  const scrollToTopOnNav = () => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
   const handleDisplayPreferencesChange = async (
     changes: Partial<DisplayPreferences>
   ) => {
@@ -94,38 +98,38 @@ export default function App() {
   const navItems: Array<{ label: string; active: boolean; onClick: () => void }> =
     user.role === 'super_admin'
       ? [
-          { label: 'Overview', active: superTab === 'overview', onClick: () => setSuperTab('overview') },
-          { label: 'Departments', active: superTab === 'departments', onClick: () => setSuperTab('departments') },
-          { label: 'Accounts', active: superTab === 'accounts', onClick: () => setSuperTab('accounts') },
-          { label: 'Settings', active: superTab === 'settings', onClick: () => setSuperTab('settings') },
-          { label: 'History Logs', active: superTab === 'history', onClick: () => setSuperTab('history') },
-          { label: 'Audit Logs', active: superTab === 'audit', onClick: () => setSuperTab('audit') },
+          { label: 'Overview', active: superTab === 'overview', onClick: () => { setSuperTab('overview'); scrollToTopOnNav(); } },
+          { label: 'Departments', active: superTab === 'departments', onClick: () => { setSuperTab('departments'); scrollToTopOnNav(); } },
+          { label: 'Accounts', active: superTab === 'accounts', onClick: () => { setSuperTab('accounts'); scrollToTopOnNav(); } },
+          { label: 'Settings', active: superTab === 'settings', onClick: () => { setSuperTab('settings'); scrollToTopOnNav(); } },
+          { label: 'History Logs', active: superTab === 'history', onClick: () => { setSuperTab('history'); scrollToTopOnNav(); } },
+          { label: 'Audit Logs', active: superTab === 'audit', onClick: () => { setSuperTab('audit'); scrollToTopOnNav(); } },
         ]
       : user.role === 'program_head'
         ? [
-            { label: 'Overview', active: headTab === 'overview', onClick: () => setHeadTab('overview') },
-            { label: 'Teachers', active: headTab === 'teachers', onClick: () => setHeadTab('teachers') },
-            { label: 'Students', active: headTab === 'students', onClick: () => setHeadTab('students') },
-            { label: 'Schedules', active: headTab === 'assignments', onClick: () => setHeadTab('assignments') },
-            { label: 'Weights', active: headTab === 'weights', onClick: () => setHeadTab('weights') },
-            { label: 'Releases', active: headTab === 'records', onClick: () => setHeadTab('records') },
-            { label: 'History Logs', active: headTab === 'history', onClick: () => setHeadTab('history') },
-            { label: 'Audit Logs', active: headTab === 'audit', onClick: () => setHeadTab('audit') },
+            { label: 'Overview', active: headTab === 'overview', onClick: () => { setHeadTab('overview'); scrollToTopOnNav(); } },
+            { label: 'Teachers', active: headTab === 'teachers', onClick: () => { setHeadTab('teachers'); scrollToTopOnNav(); } },
+            { label: 'Students', active: headTab === 'students', onClick: () => { setHeadTab('students'); scrollToTopOnNav(); } },
+            { label: 'Schedules', active: headTab === 'assignments', onClick: () => { setHeadTab('assignments'); scrollToTopOnNav(); } },
+            { label: 'Weights', active: headTab === 'weights', onClick: () => { setHeadTab('weights'); scrollToTopOnNav(); } },
+            { label: 'Releases', active: headTab === 'records', onClick: () => { setHeadTab('records'); scrollToTopOnNav(); } },
+            { label: 'History Logs', active: headTab === 'history', onClick: () => { setHeadTab('history'); scrollToTopOnNav(); } },
+            { label: 'Audit Logs', active: headTab === 'audit', onClick: () => { setHeadTab('audit'); scrollToTopOnNav(); } },
           ]
         : user.role === 'teacher'
           ? [
-              { label: 'Gradebook', active: teacherTab === 'gradebook', onClick: () => setTeacherTab('gradebook') },
-              { label: 'Analytics', active: teacherTab === 'analytics', onClick: () => setTeacherTab('analytics') },
-              { label: 'Activities', active: teacherTab === 'activities', onClick: () => setTeacherTab('activities') },
-              { label: 'Attendance', active: teacherTab === 'attendance', onClick: () => setTeacherTab('attendance') },
-              { label: 'Roster', active: teacherTab === 'roster', onClick: () => setTeacherTab('roster') },
-              { label: 'Checklist', active: teacherTab === 'checklist', onClick: () => setTeacherTab('checklist') },
-              { label: 'Weights', active: teacherTab === 'config', onClick: () => setTeacherTab('config') },
-              { label: 'History Logs', active: teacherTab === 'history', onClick: () => setTeacherTab('history') },
+              { label: 'Gradebook', active: teacherTab === 'gradebook', onClick: () => { setTeacherTab('gradebook'); scrollToTopOnNav(); } },
+              { label: 'Analytics', active: teacherTab === 'analytics', onClick: () => { setTeacherTab('analytics'); scrollToTopOnNav(); } },
+              { label: 'Activities', active: teacherTab === 'activities', onClick: () => { setTeacherTab('activities'); scrollToTopOnNav(); } },
+              { label: 'Attendance', active: teacherTab === 'attendance', onClick: () => { setTeacherTab('attendance'); scrollToTopOnNav(); } },
+              { label: 'Roster', active: teacherTab === 'roster', onClick: () => { setTeacherTab('roster'); scrollToTopOnNav(); } },
+              { label: 'Checklist', active: teacherTab === 'checklist', onClick: () => { setTeacherTab('checklist'); scrollToTopOnNav(); } },
+              { label: 'Weights', active: teacherTab === 'config', onClick: () => { setTeacherTab('config'); scrollToTopOnNav(); } },
+              { label: 'History Logs', active: teacherTab === 'history', onClick: () => { setTeacherTab('history'); scrollToTopOnNav(); } },
             ]
           : [
-              { label: 'My Grades', active: studentTab === 'grades', onClick: () => setStudentTab('grades') },
-              { label: 'Attendance', active: studentTab === 'attendance', onClick: () => setStudentTab('attendance') },
+              { label: 'My Grades', active: studentTab === 'grades', onClick: () => { setStudentTab('grades'); scrollToTopOnNav(); } },
+              { label: 'Attendance', active: studentTab === 'attendance', onClick: () => { setStudentTab('attendance'); scrollToTopOnNav(); } },
             ];
 
   const roleDisplay =
@@ -142,13 +146,13 @@ export default function App() {
     : 'Institution';
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-[#0b1220] dark:text-slate-100 flex flex-col">
       {/* Strict 3-zone Top Bar Contract */}
-      <header className="md:sticky md:top-0 z-30 border-b border-slate-200 bg-white">
+      <header className="md:sticky md:top-0 z-30 border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 sm:gap-4 md:gap-8 px-3.5 sm:px-6 py-3 sm:py-3.5">
           {/* Zone 1: Brand Wordmark */}
-          <div className="flex min-w-0 items-center gap-2 text-sm sm:text-base font-bold tracking-tight text-slate-900">
-            <GraduationCap className="h-5 w-5 text-blue-900 shrink-0" />
+          <div className="flex min-w-0 items-center gap-2 text-sm sm:text-base font-bold tracking-tight text-slate-900 dark:text-slate-50">
+            <GraduationCap className="h-5 w-5 text-blue-900 dark:text-sky-400 shrink-0" />
             <span className="truncate">SCIT Academic SYS</span>
           </div>
 
@@ -164,8 +168,8 @@ export default function App() {
                 onClick={item.onClick}
                 className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors cursor-pointer ${
                   item.active
-                    ? 'border-blue-900 text-slate-900 font-semibold'
-                    : 'border-transparent text-slate-600 hover:text-slate-900'
+                    ? 'border-blue-900 text-slate-900 font-semibold dark:border-sky-400 dark:text-white'
+                    : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                 }`}
               >
                 {item.label}
@@ -202,17 +206,17 @@ export default function App() {
       </header>
 
       {/* Contextual sub-toolbar for mobile nav + signed-in identity */}
-      <div className="border-b border-slate-200 bg-white/80">
-        <div className="mx-auto flex max-w-[1440px] flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 sm:px-6 py-2.5 text-xs text-slate-600">
+      <div className="border-b border-slate-200 bg-white/80 dark:border-slate-800 dark:bg-slate-900/90">
+        <div className="mx-auto flex max-w-[1440px] flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 sm:px-6 py-2.5 text-xs text-slate-600 dark:text-slate-300">
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-              <span className="font-semibold text-slate-900 truncate max-w-[180px] sm:max-w-none">{user.fullName}</span>
+              <span className="font-semibold text-slate-900 dark:text-slate-50 truncate max-w-[180px] sm:max-w-none">{user.fullName}</span>
               <span aria-hidden="true">·</span>
               <span>{roleDisplay}</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono">{deptName}</span>
             </div>
-            <span className="hidden sm:inline text-slate-500">
+            <span className="hidden sm:inline text-slate-500 dark:text-slate-400">
               <span className="mr-2" aria-hidden="true">·</span>
               {settings.academicYear} ({settings.semester})
             </span>
@@ -230,8 +234,8 @@ export default function App() {
                 aria-current={item.active ? 'page' : undefined}
                 className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   item.active
-                    ? 'bg-blue-900 text-white shadow-xs'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80'
+                    ? 'bg-blue-900 text-white shadow-xs dark:bg-sky-600'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
                 }`}
               >
                 {item.label}
@@ -241,7 +245,7 @@ export default function App() {
         </div>
       </div>
 
-      <main className="mx-auto w-full max-w-[1440px] flex-1 px-3.5 sm:px-6 py-4 sm:py-6">
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-3.5 sm:px-6 pt-5 sm:pt-7 pb-6">
         {user.role === 'super_admin' && (
           <SuperAdminView
             user={user}
@@ -304,7 +308,7 @@ export default function App() {
             </p>
           </div>
 
-          <div className="flex items-center justify-between gap-4 rounded-lg border border-slate-200 p-4">
+          <div className="flex items-center justify-between gap-4 rounded-lg border border-slate-200 dark:border-slate-700 dark:bg-slate-800/60 p-4">
             <div className="flex items-center gap-3">
               {displayPreferences.theme === 'dark' ? (
                 <Moon className="h-5 w-5 text-blue-400" />
@@ -312,8 +316,8 @@ export default function App() {
                 <Sun className="h-5 w-5 text-amber-500" />
               )}
               <div>
-                <p className="text-sm font-semibold text-slate-900">Dark Mode</p>
-                <p className="text-xs text-slate-500">Use a darker interface.</p>
+                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Dark Mode</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Use a darker interface.</p>
               </div>
             </div>
             <input
