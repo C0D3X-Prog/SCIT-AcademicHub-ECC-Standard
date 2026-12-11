@@ -63,6 +63,8 @@ import {
 } from './src/lib/attendance';
 import {
   buildHistoricalClassSummary,
+  buildHistoricalComplianceAuditDetails,
+  countCheckedPermits,
   isInActiveTerm,
   sortHistoricalTerms,
 } from './src/lib/history';
@@ -165,6 +167,15 @@ function ensureClassManageAccess(
   return false;
 }
 
+function formatClassAuditLabel(
+  db: ReturnType<typeof getDb>,
+  cls: ClassAssignment
+): string {
+  const subject = db.subjects.find((s) => s.id === cls.subjectId);
+  const section = db.sections.find((s) => s.id === cls.sectionId);
+  return `${subject?.code ?? cls.subjectId} - ${section?.name ?? cls.sectionId} (${cls.academicYear} ${cls.semester})`;
+}
+
 const PeriodSchema = z.enum(['Prelim', 'Premid', 'Midterm', 'Prefinal', 'Final']);
 const RoleSchema = z.enum(['super_admin', 'program_head', 'teacher', 'student']);
 const ActivityTypeSchema = z.enum([
@@ -261,6 +272,12 @@ function syncAutoPermitStatusesForClass(
     if (list) list.push(g);
     else gradesByStudent.set(g.studentId, [g]);
   }
+  const classChecklists = db.checklists.filter((ch) => ch.classId === cls.id);
+  const classChecklistIds = new Set(classChecklists.map((ch) => ch.id));
+  const classChecklistEntries =
+    classChecklistIds.size > 0
+      ? db.checklistEntries.filter((ce) => classChecklistIds.has(ce.checklistId))
+      : [];
   const passingGrade = db.settings.passingGrade;
   const targetSet = targetStudentIds ? new Set(targetStudentIds) : null;
 
@@ -273,6 +290,8 @@ function syncAutoPermitStatusesForClass(
       classAssignment: cls,
       studentId: rec.studentId,
       grades: gradesByStudent.get(rec.studentId) ?? [],
+      checklists: classChecklists,
+      checklistEntries: classChecklistEntries,
       finalAdjustment: rec.finalAdjustment,
       passingGrade,
     });
@@ -919,7 +938,7 @@ export async function createAppServer() {
       if (actor.role === 'program_head') {
         if (data.role !== 'teacher' && data.role !== 'student') {
           res.status(403).json({
-            error: 'Program Heads can only create Teacher or Student accounts.',
+            error: 'Program Heads can only create Instructor or Student accounts.',
           });
           return;
         }
@@ -1025,7 +1044,7 @@ export async function createAppServer() {
           (target.role !== 'teacher' && target.role !== 'student')
         ) {
           res.status(403).json({
-            error: 'Program Heads can only modify Teachers and Students in their own department.',
+            error: 'Program Heads can only modify Instructors and Students in their own department.',
           });
           return;
         }
@@ -1938,11 +1957,11 @@ export async function createAppServer() {
       const teacher = db.users.find((u) => u.id === parsed.data.teacherId && u.role === 'teacher');
 
       if (!subject || !section || !room || !teacher) {
-        res.status(400).json({ error: 'Invalid subject, section, room, or teacher selected.' });
+        res.status(400).json({ error: 'Invalid subject, section, room, or instructor selected.' });
         return;
       }
       if (!teacher.active) {
-        res.status(400).json({ error: 'Cannot assign a class to an inactive teacher.' });
+        res.status(400).json({ error: 'Cannot assign a class to an inactive instructor.' });
         return;
       }
 
@@ -2147,11 +2166,11 @@ export async function createAppServer() {
       const teacher = db.users.find((u) => u.id === nextTeacherId && u.role === 'teacher');
 
       if (!subject || !section || !room || !teacher) {
-        res.status(400).json({ error: 'Invalid subject, section, room, or teacher selected.' });
+        res.status(400).json({ error: 'Invalid subject, section, room, or instructor selected.' });
         return;
       }
       if (!teacher.active) {
-        res.status(400).json({ error: 'Cannot assign a class to an inactive teacher.' });
+        res.status(400).json({ error: 'Cannot assign a class to an inactive instructor.' });
         return;
       }
       // Keep the class under its subject's department; the selected section
@@ -2328,7 +2347,7 @@ export async function createAppServer() {
       const teacher = db.users.find((u) => u.id === reqItem.teacherId && u.role === 'teacher');
       if (!room || !subject || !section || !teacher || !teacher.active) {
         res.status(400).json({
-          error: 'Referenced room, subject, section, or active teacher is no longer available.',
+          error: 'Referenced room, subject, section, or active instructor is no longer available.',
         });
         return;
       }
@@ -2677,8 +2696,18 @@ export async function createAppServer() {
       if (!cls.releases.Final || !areAllPeriodPermitsChecked(resolvedMyPermits)) {
         incRecords = [];
       }
-      checklists = [];
-      checklistEntries = [];
+      checklists = checklists.filter(
+        (ch) =>
+          ch.hasPoints &&
+          ch.maxPoints > 0 &&
+          (ch.period === 'All'
+            ? allowedPeriods.size > 0
+            : allowedPeriods.has(ch.period))
+      );
+      const allowedChecklistIds = new Set(checklists.map((ch) => ch.id));
+      checklistEntries = checklistEntries.filter(
+        (ce) => ce.studentId === actor.id && allowedChecklistIds.has(ce.checklistId)
+      );
     }
 
     res.json({
@@ -3215,10 +3244,16 @@ export async function createAppServer() {
 
       if (existingInc) {
         const permits = resolveIncPermits(existingInc);
+        const classChecklists = db.checklists.filter((ch) => ch.classId === cls.id);
+        const classChecklistIds = new Set(classChecklists.map((ch) => ch.id));
         const semestralRemarks = computeClassStudentSemestralRemarks({
           classAssignment: cls,
           studentId: req.params.studentId,
           grades: db.grades.filter((g) => g.classId === cls.id),
+          checklists: classChecklists,
+          checklistEntries: db.checklistEntries.filter((ce) =>
+            classChecklistIds.has(ce.checklistId)
+          ),
           finalAdjustment: existingInc.finalAdjustment,
           passingGrade: db.settings.passingGrade,
         });
@@ -3349,15 +3384,16 @@ export async function createAppServer() {
     }
   );
 
-  // Batch Save Grades (Teacher / Super Admin)
+  // Batch Save Grades (Instructor / Owning Program Head / Super Admin)
   app.put(
     '/api/classes/:id/grades',
     requireAuth,
-    requireRole('super_admin', 'teacher'),
+    requireRole('super_admin', 'program_head', 'teacher'),
     (req: AuthedRequest, res) => {
       const parsed = z
         .object({
           period: PeriodSchema,
+          complianceNote: z.string().trim().max(300).optional(),
           updates: z
             .array(
               z.object({
@@ -3385,8 +3421,8 @@ export async function createAppServer() {
         res.status(404).json({ error: 'Class not found.' });
         return;
       }
-      if (req.authUser!.role === 'teacher' && cls.teacherId !== req.authUser!.id) {
-        res.status(403).json({ error: 'You can only record grades for classes assigned to you.' });
+      if (!ensureClassManageAccess(req.authUser!, cls.teacherId, cls.departmentId)) {
+        res.status(403).json({ error: 'You do not have permission to record grades for this class.' });
         return;
       }
 
@@ -3437,13 +3473,30 @@ export async function createAppServer() {
         parsed.data.updates.map((u) => u.studentId)
       );
 
+      const isPastTerm = !isInActiveTerm(cls, db.settings);
+      const singleStudent =
+        parsed.data.updates.length === 1
+          ? db.users.find((u) => u.id === parsed.data.updates[0].studentId)
+          : null;
+      const auditDetails =
+        isPastTerm || parsed.data.complianceNote
+          ? buildHistoricalComplianceAuditDetails({
+              isPastTerm,
+              classLabel: formatClassAuditLabel(db, cls),
+              studentName: singleStudent?.fullName,
+              studentIdentifier: singleStudent?.identifier,
+              actionSummary: `Updated ${parsed.data.period} grades for ${parsed.data.updates.length} student(s)`,
+              complianceNote: parsed.data.complianceNote,
+            })
+          : `Saved ${parsed.data.period} grades for ${parsed.data.updates.length} student(s)`;
+
       appendAuditLog(
         db,
         req.authUser!,
         'SAVE_GRADES',
         'StudentPeriodGrade',
         cls.id,
-        `Saved ${parsed.data.period} grades for ${parsed.data.updates.length} student(s)`
+        auditDetails
       );
       saveDb(db);
       res.json({
@@ -3496,7 +3549,7 @@ export async function createAppServer() {
     }
   );
 
-  // INC / Permit Status Update (supports Prelim-to-Final period permits)
+  // INC / Permit Status Update (supports Prelim-to-Final period permits & historical term compliance)
   const PeriodPermitsSchema = z.object({
     Prelim: z.boolean(),
     Premid: z.boolean(),
@@ -3505,104 +3558,174 @@ export async function createAppServer() {
     Final: z.boolean(),
   });
 
+  function handleIncComplianceUpdate(
+    req: AuthedRequest,
+    res: Response,
+    studentIdFromParams?: string
+  ): void {
+    const parsed = z
+      .object({
+        studentId: z.string().min(1).optional(),
+        permit: z.boolean().optional(),
+        permits: PeriodPermitsSchema.optional(),
+        incStatus: IncStatusSchema.optional(),
+        completionStatus: z.boolean().optional(),
+        dateComplied: z.string().trim().max(40).optional(),
+        finalAdjustment: z.number().min(-50).max(50).optional(),
+        complianceNote: z.string().trim().max(300).optional(),
+      })
+      .safeParse(req.body);
+
+    const targetStudentId = studentIdFromParams ?? parsed.data?.studentId;
+    if (!parsed.success || !targetStudentId) {
+      res.status(400).json({ error: 'Invalid permit / status payload.' });
+      return;
+    }
+
+    const db = getDb();
+    const cls = db.classes.find((c) => c.id === req.params.id);
+    if (!cls) {
+      res.status(404).json({ error: 'Class not found.' });
+      return;
+    }
+    if (!ensureClassManageAccess(req.authUser!, cls.teacherId, cls.departmentId)) {
+      res.status(403).json({ error: 'You do not have permission to update permit and status records for this class.' });
+      return;
+    }
+
+    const matchedEnrollment = db.enrollments.find(
+      (e) => e.classId === cls.id && e.studentId === targetStudentId
+    );
+    if (!matchedEnrollment) {
+      res.status(404).json({ error: 'Student is not enrolled in this class.' });
+      return;
+    }
+
+    const existing = db.incRecords.find(
+      (r) => r.classId === cls.id && r.studentId === targetStudentId
+    );
+    const resolvedPermits = parsed.data.permits
+      ? resolveIncPermits({ permit: false, permits: parsed.data.permits })
+      : parsed.data.permit !== undefined
+        ? resolveIncPermits({ permit: parsed.data.permit })
+        : resolveIncPermits(existing);
+    const legacyPermit = computeLegacyPermitFlag(resolvedPermits);
+    const finalAdjustment = round2(
+      parsed.data.finalAdjustment ?? existing?.finalAdjustment ?? 0
+    );
+    const completionStatus =
+      parsed.data.completionStatus ?? existing?.completionStatus ?? false;
+    const dateComplied =
+      parsed.data.dateComplied ?? existing?.dateComplied ?? '';
+
+    const classChecklists = db.checklists.filter((ch) => ch.classId === cls.id);
+    const classChecklistIds = new Set(classChecklists.map((ch) => ch.id));
+    const classChecklistEntries =
+      classChecklistIds.size > 0
+        ? db.checklistEntries.filter((ce) => classChecklistIds.has(ce.checklistId))
+        : [];
+
+    const resolvedStatus =
+      parsed.data.incStatus ??
+      resolveAutoStatusFromPermits({
+        permits: resolvedPermits,
+        semestralRemarks: computeClassStudentSemestralRemarks({
+          classAssignment: cls,
+          studentId: targetStudentId,
+          grades: db.grades.filter((g) => g.classId === cls.id),
+          checklists: classChecklists,
+          checklistEntries: classChecklistEntries,
+          finalAdjustment,
+          passingGrade: db.settings.passingGrade,
+        }),
+        currentStatus: existing?.incStatus ?? DEFAULT_INC_STATUS,
+      });
+
+    if (existing) {
+      existing.permit = legacyPermit;
+      existing.permits = resolvedPermits;
+      existing.incStatus = resolvedStatus;
+      existing.completionStatus = completionStatus;
+      existing.dateComplied = dateComplied;
+      existing.finalAdjustment = finalAdjustment;
+    } else {
+      db.incRecords.push({
+        classId: cls.id,
+        studentId: targetStudentId,
+        permit: legacyPermit,
+        permits: resolvedPermits,
+        incStatus: resolvedStatus,
+        completionStatus,
+        dateComplied,
+        finalAdjustment,
+      });
+    }
+
+    // Keep ClassEnrollment.status synchronized if INC status is explicitly toggled to/from DROPPED
+    if (resolvedStatus === 'DROPPED' && matchedEnrollment.status !== 'dropped') {
+      matchedEnrollment.status = 'dropped';
+      matchedEnrollment.droppedAt = new Date().toISOString();
+      matchedEnrollment.droppedByUserId = req.authUser!.id;
+    } else if (resolvedStatus !== 'DROPPED' && matchedEnrollment.status === 'dropped') {
+      matchedEnrollment.status = 'active';
+      delete matchedEnrollment.droppedAt;
+      delete matchedEnrollment.dropReason;
+      delete matchedEnrollment.droppedByUserId;
+    }
+
+    const student = db.users.find((u) => u.id === targetStudentId);
+    const isPastTerm = !isInActiveTerm(cls, db.settings);
+    const checkedCount = countCheckedPermits(resolvedPermits);
+    const summaryParts = [
+      `${checkedCount}/5 permits checked`,
+      `Status ${resolvedStatus}`,
+      completionStatus
+        ? `Complied${dateComplied ? ` (${dateComplied})` : ''}`
+        : 'Pending compliance',
+    ];
+    if (finalAdjustment !== 0) {
+      summaryParts.push(
+        `Final Adj ${finalAdjustment > 0 ? `+${finalAdjustment}` : finalAdjustment}`
+      );
+    }
+
+    appendAuditLog(
+      db,
+      req.authUser!,
+      'UPDATE_INC_COMPLIANCE',
+      'IncRecord',
+      cls.id,
+      buildHistoricalComplianceAuditDetails({
+        isPastTerm,
+        classLabel: formatClassAuditLabel(db, cls),
+        studentName: student?.fullName ?? targetStudentId,
+        studentIdentifier: student?.identifier,
+        actionSummary: summaryParts.join(', '),
+        complianceNote: parsed.data.complianceNote,
+      })
+    );
+
+    saveDb(db);
+    res.json({
+      incRecords: db.incRecords.filter((r) => r.classId === cls.id),
+    });
+  }
+
   app.put(
     '/api/classes/:id/inc',
     requireAuth,
-    requireRole('super_admin', 'teacher'),
+    requireRole('super_admin', 'program_head', 'teacher'),
     (req: AuthedRequest, res) => {
-      const parsed = z
-        .object({
-          studentId: z.string().min(1),
-          permit: z.boolean().optional(),
-          permits: PeriodPermitsSchema.optional(),
-          incStatus: IncStatusSchema.optional(),
-          completionStatus: z.boolean(),
-          dateComplied: z.string().max(40),
-          finalAdjustment: z.number().min(-50).max(50),
-        })
-        .safeParse(req.body);
-      if (!parsed.success) {
-        res.status(400).json({ error: 'Invalid permit / status payload.' });
-        return;
-      }
+      handleIncComplianceUpdate(req, res);
+    }
+  );
 
-      const db = getDb();
-      const cls = db.classes.find((c) => c.id === req.params.id);
-      if (!cls) {
-        res.status(404).json({ error: 'Class not found.' });
-        return;
-      }
-      if (req.authUser!.role === 'teacher' && cls.teacherId !== req.authUser!.id) {
-        res.status(403).json({ error: 'Only the assigned teacher can update permit & status records.' });
-        return;
-      }
-
-      const existing = db.incRecords.find(
-        (r) => r.classId === cls.id && r.studentId === parsed.data.studentId
-      );
-      const resolvedPermits = parsed.data.permits
-        ? resolveIncPermits({ permit: false, permits: parsed.data.permits })
-        : parsed.data.permit !== undefined
-          ? resolveIncPermits({ permit: parsed.data.permit })
-          : resolveIncPermits(existing);
-      const legacyPermit = computeLegacyPermitFlag(resolvedPermits);
-      const finalAdjustment = round2(parsed.data.finalAdjustment);
-
-      const resolvedStatus =
-        parsed.data.incStatus ??
-        resolveAutoStatusFromPermits({
-          permits: resolvedPermits,
-          semestralRemarks: computeClassStudentSemestralRemarks({
-            classAssignment: cls,
-            studentId: parsed.data.studentId,
-            grades: db.grades.filter((g) => g.classId === cls.id),
-            finalAdjustment,
-            passingGrade: db.settings.passingGrade,
-          }),
-          currentStatus: existing?.incStatus ?? DEFAULT_INC_STATUS,
-        });
-
-      if (existing) {
-        existing.permit = legacyPermit;
-        existing.permits = resolvedPermits;
-        existing.incStatus = resolvedStatus;
-        existing.completionStatus = parsed.data.completionStatus;
-        existing.dateComplied = parsed.data.dateComplied;
-        existing.finalAdjustment = finalAdjustment;
-      } else {
-        db.incRecords.push({
-          classId: cls.id,
-          studentId: parsed.data.studentId,
-          permit: legacyPermit,
-          permits: resolvedPermits,
-          incStatus: resolvedStatus,
-          completionStatus: parsed.data.completionStatus,
-          dateComplied: parsed.data.dateComplied,
-          finalAdjustment,
-        });
-      }
-
-      // Keep ClassEnrollment.status synchronized if INC status is explicitly toggled to/from DROPPED
-      const matchedEnrollment = db.enrollments.find(
-        (e) => e.classId === cls.id && e.studentId === parsed.data.studentId
-      );
-      if (matchedEnrollment) {
-        if (resolvedStatus === 'DROPPED' && matchedEnrollment.status !== 'dropped') {
-          matchedEnrollment.status = 'dropped';
-          matchedEnrollment.droppedAt = new Date().toISOString();
-          matchedEnrollment.droppedByUserId = req.authUser!.id;
-        } else if (resolvedStatus !== 'DROPPED' && matchedEnrollment.status === 'dropped') {
-          matchedEnrollment.status = 'active';
-          delete matchedEnrollment.droppedAt;
-          delete matchedEnrollment.dropReason;
-          delete matchedEnrollment.droppedByUserId;
-        }
-      }
-
-      saveDb(db);
-      res.json({
-        incRecords: db.incRecords.filter((r) => r.classId === cls.id),
-      });
+  app.patch(
+    '/api/classes/:id/inc/:studentId',
+    requireAuth,
+    requireRole('super_admin', 'program_head', 'teacher'),
+    (req: AuthedRequest, res) => {
+      handleIncComplianceUpdate(req, res, req.params.studentId);
     }
   );
 
@@ -3610,7 +3733,7 @@ export async function createAppServer() {
   app.put(
     '/api/classes/:id/permits/bulk',
     requireAuth,
-    requireRole('super_admin', 'teacher'),
+    requireRole('super_admin', 'program_head', 'teacher'),
     (req: AuthedRequest, res) => {
       const parsed = z
         .object({
@@ -3629,8 +3752,8 @@ export async function createAppServer() {
         res.status(404).json({ error: 'Class not found.' });
         return;
       }
-      if (req.authUser!.role === 'teacher' && cls.teacherId !== req.authUser!.id) {
-        res.status(403).json({ error: 'Only the assigned teacher can update permit records.' });
+      if (!ensureClassManageAccess(req.authUser!, cls.teacherId, cls.departmentId)) {
+        res.status(403).json({ error: 'You do not have permission to update permit records for this class.' });
         return;
       }
 
@@ -3651,6 +3774,13 @@ export async function createAppServer() {
         else gradesByStudent.set(g.studentId, [g]);
       }
 
+      const classChecklists = db.checklists.filter((ch) => ch.classId === cls.id);
+      const classChecklistIds = new Set(classChecklists.map((ch) => ch.id));
+      const classChecklistEntries =
+        classChecklistIds.size > 0
+          ? db.checklistEntries.filter((ce) => classChecklistIds.has(ce.checklistId))
+          : [];
+
       for (const studentId of enrolledIds) {
         const existing = incByStudent.get(studentId);
         const permits = resolveIncPermits(existing);
@@ -3660,6 +3790,8 @@ export async function createAppServer() {
           classAssignment: cls,
           studentId,
           grades: gradesByStudent.get(studentId) ?? [],
+          checklists: classChecklists,
+          checklistEntries: classChecklistEntries,
           finalAdjustment: existing?.finalAdjustment ?? 0,
           passingGrade: db.settings.passingGrade,
         });
@@ -3687,6 +3819,20 @@ export async function createAppServer() {
           incByStudent.set(studentId, createdInc);
         }
       }
+
+      const isPastTerm = !isInActiveTerm(cls, db.settings);
+      appendAuditLog(
+        db,
+        req.authUser!,
+        'BULK_UPDATE_PERMITS',
+        'IncRecord',
+        cls.id,
+        buildHistoricalComplianceAuditDetails({
+          isPastTerm,
+          classLabel: formatClassAuditLabel(db, cls),
+          actionSummary: `${parsed.data.checked ? 'Checked' : 'Unchecked'} ${parsed.data.period} permits for ${enrolledIds.length} active student(s)`,
+        })
+      );
 
       saveDb(db);
       res.json({
@@ -3742,6 +3888,9 @@ export async function createAppServer() {
         updatedAt: nowIso,
       };
       db.checklists.push(checklist);
+      if (checklist.hasPoints && checklist.maxPoints > 0) {
+        syncAutoPermitStatusesForClass(db, cls);
+      }
 
       appendAuditLog(
         db,
@@ -3813,6 +3962,7 @@ export async function createAppServer() {
         }
       }
 
+      syncAutoPermitStatusesForClass(db, cls);
       saveDb(db);
       res.json({ checklist });
     }
@@ -3844,6 +3994,9 @@ export async function createAppServer() {
 
       db.checklists = db.checklists.filter((ch) => ch.id !== existing.id);
       db.checklistEntries = db.checklistEntries.filter((ce) => ce.checklistId !== existing.id);
+      if (existing.hasPoints && existing.maxPoints > 0) {
+        syncAutoPermitStatusesForClass(db, cls);
+      }
 
       appendAuditLog(
         db,
@@ -3862,10 +4015,11 @@ export async function createAppServer() {
   app.put(
     '/api/classes/:id/checklists/:checklistId/entries',
     requireAuth,
-    requireRole('super_admin', 'teacher'),
+    requireRole('super_admin', 'program_head', 'teacher'),
     (req: AuthedRequest, res) => {
       const parsed = z
         .object({
+          complianceNote: z.string().trim().max(300).optional(),
           entries: z
             .array(
               z.object({
@@ -3890,8 +4044,8 @@ export async function createAppServer() {
         res.status(404).json({ error: 'Class not found.' });
         return;
       }
-      if (req.authUser!.role === 'teacher' && cls.teacherId !== req.authUser!.id) {
-        res.status(403).json({ error: 'Only the assigned teacher can update checklist entries.' });
+      if (!ensureClassManageAccess(req.authUser!, cls.teacherId, cls.departmentId)) {
+        res.status(403).json({ error: 'You do not have permission to update checklist entries for this class.' });
         return;
       }
 
@@ -3903,6 +4057,9 @@ export async function createAppServer() {
         return;
       }
 
+      const enrolledIds = new Set(
+        db.enrollments.filter((e) => e.classId === cls.id).map((e) => e.studentId)
+      );
       const entryByStudent = new Map<string, (typeof db.checklistEntries)[number]>();
       for (const ce of db.checklistEntries) {
         if (ce.checklistId === checklist.id) {
@@ -3912,6 +4069,7 @@ export async function createAppServer() {
 
       const nowIso = new Date().toISOString();
       for (const item of parsed.data.entries) {
+        if (!enrolledIds.has(item.studentId)) continue;
         const sanitizedPoints = checklist.hasPoints
           ? clampChecklistPoints(item.points ?? 0, checklist.maxPoints)
           : 0;
@@ -3936,6 +4094,37 @@ export async function createAppServer() {
       }
 
       checklist.updatedAt = nowIso;
+      if (checklist.hasPoints && checklist.maxPoints > 0) {
+        syncAutoPermitStatusesForClass(
+          db,
+          cls,
+          parsed.data.entries.map((item) => item.studentId)
+        );
+      }
+
+      const isPastTerm = !isInActiveTerm(cls, db.settings);
+      if (isPastTerm || parsed.data.complianceNote) {
+        const singleStudent =
+          parsed.data.entries.length === 1
+            ? db.users.find((u) => u.id === parsed.data.entries[0].studentId)
+            : null;
+        appendAuditLog(
+          db,
+          req.authUser!,
+          'UPDATE_CHECKLIST_ENTRIES',
+          'ClassChecklist',
+          cls.id,
+          buildHistoricalComplianceAuditDetails({
+            isPastTerm,
+            classLabel: formatClassAuditLabel(db, cls),
+            studentName: singleStudent?.fullName,
+            studentIdentifier: singleStudent?.identifier,
+            actionSummary: `Updated checklist "${checklist.title}" for ${parsed.data.entries.length} student(s)`,
+            complianceNote: parsed.data.complianceNote,
+          })
+        );
+      }
+
       saveDb(db);
       res.json({
         checklistEntries: db.checklistEntries.filter((ce) => ce.checklistId === checklist.id),
@@ -4719,6 +4908,11 @@ export async function createAppServer() {
       const scopedAttendanceRecords = db.attendanceRecords.filter((r) =>
         scopedSessionIds.has(r.sessionId)
       );
+      const scopedChecklists = db.checklists.filter((ch) => scopedClassIds.has(ch.classId));
+      const scopedChecklistIds = new Set(scopedChecklists.map((ch) => ch.id));
+      const scopedChecklistEntries = db.checklistEntries.filter((ce) =>
+        scopedChecklistIds.has(ce.checklistId)
+      );
 
       const analytics = buildWorkspaceAnalytics({
         scope: actor.role as 'super_admin' | 'program_head' | 'teacher',
@@ -4733,6 +4927,8 @@ export async function createAppServer() {
         incRecords: scopedIncRecords,
         sessions: scopedSessions,
         attendanceRecords: scopedAttendanceRecords,
+        checklists: scopedChecklists,
+        checklistEntries: scopedChecklistEntries,
         auditLogs: actor.role === 'super_admin' ? db.auditLogs : [],
         passingGrade: db.settings.passingGrade,
       });
@@ -4773,9 +4969,15 @@ export async function createAppServer() {
       const incByClass = groupBy(db.incRecords, (r) => r.classId);
       const activitiesByClass = groupBy(db.activities, (a) => a.classId);
       const sessionsByClass = groupBy(db.attendanceSessions, (s) => s.classId);
+      const checklistsByClass = groupBy(db.checklists, (ch) => ch.classId);
+      const entriesByChecklist = groupBy(db.checklistEntries, (ce) => ce.checklistId);
 
-      const records = scopedClasses.map((cls) =>
-        buildHistoricalClassSummary({
+      const records = scopedClasses.map((cls) => {
+        const clsChecklists = checklistsByClass.get(cls.id) ?? [];
+        const clsChecklistEntries = clsChecklists.flatMap(
+          (ch) => entriesByChecklist.get(ch.id) ?? []
+        );
+        return buildHistoricalClassSummary({
           classAssignment: cls,
           department: deptMap.get(cls.departmentId) ?? null,
           subject: subjectMap.get(cls.subjectId) ?? null,
@@ -4788,9 +4990,11 @@ export async function createAppServer() {
           incRecords: incByClass.get(cls.id) ?? [],
           activities: activitiesByClass.get(cls.id) ?? [],
           sessions: sessionsByClass.get(cls.id) ?? [],
+          checklists: clsChecklists,
+          checklistEntries: clsChecklistEntries,
           settings: db.settings,
-        })
-      );
+        });
+      });
 
       const terms = sortHistoricalTerms(records, db.settings);
 

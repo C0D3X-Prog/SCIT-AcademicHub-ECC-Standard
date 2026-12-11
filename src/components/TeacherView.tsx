@@ -43,6 +43,7 @@ import {
   computePeriodGrade,
   computeSemestralGrade,
   resolveDepartmentWeights,
+  round2,
   validateWeightsSum,
 } from '../lib/grading';
 import {
@@ -67,6 +68,7 @@ import {
   UserAccount,
 } from '../types/academic';
 import {
+  buildClassChecklistBucketIndex,
   computeLegacyPermitFlag,
   DEFAULT_INC_STATUS,
   isEnrollmentDropped,
@@ -78,6 +80,7 @@ import {
   summarizeSessionRollCall,
 } from '../lib/attendance';
 import { BulkImportModal } from './BulkImportModal';
+import { FlaggedBadge } from './FlaggedBadge';
 import { FlaggedStudentOverviewDialog } from './FlaggedStudentOverviewDialog';
 import { HistoryLogsSection } from './HistoryLogsSection';
 import { ScheduleTimetable } from './ScheduleTimetable';
@@ -275,7 +278,7 @@ export function TeacherView({
         if (isAbortError(err)) return;
         setBanner({
           tone: 'danger',
-          text: err instanceof Error ? err.message : 'Failed to load teacher classes.',
+          text: err instanceof Error ? err.message : 'Failed to load instructor classes.',
         });
       })
       .finally(() => {
@@ -416,6 +419,15 @@ export function TeacherView({
 
   const droppedRosterCount = sortedRoster.length - activeRoster.length;
 
+  const checklistBucketIndex = useMemo(
+    () =>
+      buildClassChecklistBucketIndex(
+        detail?.checklists ?? [],
+        detail?.checklistEntries ?? []
+      ),
+    [detail?.checklists, detail?.checklistEntries]
+  );
+
   const savedComputedByStudent = useMemo(() => {
     const out: Record<string, Record<GradingPeriod, ComputedPeriodGrade>> = {};
     if (!detail) return out;
@@ -429,13 +441,15 @@ export function TeacherView({
           input,
           classAssignment.periodMaxScores[period],
           classAssignment.componentWeights,
-          detail.passingGrade
+          detail.passingGrade,
+          false,
+          checklistBucketIndex.getBucket(period, student.id)
         );
       }
       out[student.id] = byPeriod;
     }
     return out;
-  }, [detail, sortedRoster, savedGradesMap]);
+  }, [detail, sortedRoster, savedGradesMap, checklistBucketIndex]);
 
   const semestralByStudent = useMemo(() => {
     const out: Record<string, ReturnType<typeof computeSemestralGrade>> = {};
@@ -557,6 +571,8 @@ export function TeacherView({
       incRecords: detail.incRecords,
       sessions: detail.sessions,
       attendanceRecords: detail.attendanceRecords,
+      checklists: detail.checklists,
+      checklistEntries: detail.checklistEntries,
       passingGrade: detail.passingGrade,
     });
   }, [detail]);
@@ -583,6 +599,8 @@ export function TeacherView({
       incRecord: incMap[stu.studentId],
       sessions: detail.sessions,
       attendanceRecords: detail.attendanceRecords,
+      checklists: detail.checklists,
+      checklistEntries: detail.checklistEntries,
       passingGrade: detail.passingGrade,
     });
   }, [detail, inspectingFlaggedStudentId, flaggedStudentMap, incMap]);
@@ -590,7 +608,11 @@ export function TeacherView({
   const handleJumpFromAnalytics = (
     student: StudentRiskRecord,
     action: FlaggedQuickActionType,
-    options?: { targetPeriod?: GradingPeriod; targetSessionId?: string }
+    options?: {
+      targetPeriod?: GradingPeriod;
+      targetSessionId?: string;
+      targetChecklistId?: string;
+    }
   ) => {
     if (!detail) return;
     const target = resolveFlaggedStudentTarget({
@@ -600,6 +622,7 @@ export function TeacherView({
       attendanceRecords: detail.attendanceRecords,
       overridePeriod: options?.targetPeriod,
       overrideSessionId: options?.targetSessionId,
+      overrideChecklistId: options?.targetChecklistId,
     });
     setInspectingFlaggedStudentId(null);
     setFocusedFlaggedTarget(target);
@@ -616,27 +639,28 @@ export function TeacherView({
     (studentId: string) => {
       const isFocused = focusedFlaggedTarget?.studentId === studentId;
       const flagInfo = flaggedStudentMap.get(studentId);
-      const level = isFocused
-        ? focusedFlaggedTarget.riskLevel
-        : flagInfo?.riskLevel;
+      const level = flagInfo?.riskLevel ?? (isFocused ? focusedFlaggedTarget.riskLevel : undefined);
 
       if (isFocused) {
+        if (!flagInfo) {
+          return 'border-l-4 border-l-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/45 ring-2 ring-inset ring-emerald-400';
+        }
         return level === 'critical'
-          ? 'border-l-4 border-l-red-600 bg-red-100/75 ring-2 ring-inset ring-red-500'
+          ? 'border-l-4 border-l-red-600 bg-red-100/75 dark:bg-red-950/60 ring-2 ring-inset ring-red-500'
           : level === 'warning'
-            ? 'border-l-4 border-l-amber-500 bg-amber-100/75 ring-2 ring-inset ring-amber-500'
-            : 'border-l-4 border-l-sky-500 bg-sky-100/75 ring-2 ring-inset ring-sky-500';
+            ? 'border-l-4 border-l-amber-500 bg-amber-100/75 dark:bg-amber-950/55 ring-2 ring-inset ring-amber-500'
+            : 'border-l-4 border-l-sky-500 bg-sky-100/75 dark:bg-sky-950/55 ring-2 ring-inset ring-sky-500';
       }
 
       if (flagInfo) {
         return flagInfo.riskLevel === 'critical'
-          ? 'border-l-4 border-l-red-500 bg-red-50/40 hover:bg-red-50/70'
+          ? 'border-l-4 border-l-red-500 bg-red-50/40 hover:bg-red-50/70 dark:bg-red-950/35 dark:hover:bg-red-950/50'
           : flagInfo.riskLevel === 'warning'
-            ? 'border-l-4 border-l-amber-400 bg-amber-50/35 hover:bg-amber-50/65'
-            : 'border-l-4 border-l-sky-400 bg-sky-50/30 hover:bg-sky-50/60';
+            ? 'border-l-4 border-l-amber-400 bg-amber-50/35 hover:bg-amber-50/65 dark:bg-amber-950/30 dark:hover:bg-amber-950/45'
+            : 'border-l-4 border-l-sky-400 bg-sky-50/30 hover:bg-sky-50/60 dark:bg-sky-950/25 dark:hover:bg-sky-950/40';
       }
 
-      return 'hover:bg-slate-50/80';
+      return 'hover:bg-slate-50/80 dark:hover:bg-slate-800/50';
     },
     [focusedFlaggedTarget, flaggedStudentMap]
   );
@@ -652,17 +676,29 @@ export function TeacherView({
   const renderFocusedFlagBanner = (contextTab: FlaggedQuickActionType) => {
     if (!focusedFlaggedTarget || !detail) return null;
     const t = focusedFlaggedTarget;
-    const isCritical = t.riskLevel === 'critical';
-    const isWarning = t.riskLevel === 'warning';
-    const boxStyle = isCritical
-      ? 'border-red-300 bg-red-50 text-red-950'
-      : isWarning
-        ? 'border-amber-300 bg-amber-50 text-amber-950'
-        : 'border-sky-300 bg-sky-50 text-sky-950';
+    const liveStu = flaggedStudentMap.get(t.studentId);
+    const activeRiskLevel = liveStu ? liveStu.riskLevel : null;
+    const isCritical = activeRiskLevel === 'critical';
+    const isWarning = activeRiskLevel === 'warning';
+    const isInfo = activeRiskLevel === 'info';
+    const isResolved = !liveStu;
+    const boxStyle = isResolved
+      ? 'border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-100'
+      : isCritical
+        ? 'border-red-300 bg-red-50 text-red-950 dark:border-red-800 dark:bg-red-950/70 dark:text-red-100'
+        : isWarning
+          ? 'border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/70 dark:text-amber-100'
+          : 'border-sky-300 bg-sky-50 text-sky-950 dark:border-sky-800 dark:bg-sky-950/70 dark:text-sky-100';
 
     const absentOrLateSessions = detail.sessions.filter(
       (s) => t.absentSessionIds.includes(s.id) || t.lateSessionIds.includes(s.id)
     );
+    const activeReasons = liveStu ? liveStu.reasons : [];
+    const hasGradeIssue =
+      Boolean(liveStu?.hasLowPerformance) ||
+      t.hasLowPerformance ||
+      t.belowPassingPeriods.length > 0 ||
+      t.borderlinePeriods.length > 0;
 
     return (
       <div
@@ -675,70 +711,110 @@ export function TeacherView({
             <div className="flex flex-wrap items-center gap-2">
               <AlertTriangle
                 className={`h-4 w-4 shrink-0 ${
-                  isCritical
-                    ? 'text-red-700'
-                    : isWarning
-                      ? 'text-amber-700'
-                      : 'text-sky-700'
+                  isResolved
+                    ? 'text-emerald-700 dark:text-emerald-300'
+                    : isCritical
+                      ? 'text-red-700 dark:text-red-300'
+                      : isWarning
+                        ? 'text-amber-700 dark:text-amber-300'
+                        : 'text-sky-700 dark:text-sky-300'
                 }`}
               />
-              <span className="font-semibold text-sm text-slate-900">
+              <span className="font-semibold text-sm text-slate-900 dark:text-slate-100">
                 {t.studentName}
               </span>
-              <span className="font-mono text-[11px] text-slate-600">
+              <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300">
                 {t.identifier}
               </span>
               <StatusTag
-                tone={isCritical ? 'danger' : isWarning ? 'warning' : 'info'}
+                tone={
+                  isResolved
+                    ? 'success'
+                    : isCritical
+                      ? 'danger'
+                      : isWarning
+                        ? 'warning'
+                        : 'info'
+                }
               >
-                {isCritical
-                  ? 'Critical Risk'
-                  : isWarning
-                    ? 'At Risk'
-                    : 'Borderline'}
+                {isResolved
+                  ? 'Flag Resolved'
+                  : isCritical
+                    ? 'Critical Risk'
+                    : isWarning
+                      ? 'At Risk'
+                      : isInfo
+                        ? 'Checklist Pending'
+                        : 'Flagged'}
               </StatusTag>
             </div>
 
-            <div className="text-xs text-slate-800">
-              <span className="font-semibold">Why flagged:</span>{' '}
-              {t.reasons.length > 0 ? t.reasons.join(' · ') : 'Flagged in analytics'}
+            <div className="text-xs text-slate-800 dark:text-slate-200">
+              <span className="font-semibold">
+                {isResolved ? 'Status:' : 'Why flagged:'}
+              </span>{' '}
+              {isResolved
+                ? 'All flagged requirements for this student have been resolved.'
+                : activeReasons.length > 0
+                  ? activeReasons.join(' - ')
+                  : 'Flagged in analytics'}
             </div>
 
             {contextTab === 'gradebook' && (
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
                 <span>
                   <span className="font-semibold">Where:</span>{' '}
-                  {t.lowestPeriod
-                    ? `Lowest in ${t.lowestPeriod} (${t.lowestPeriodGrade?.toFixed(2) ?? '-'})`
-                    : `Viewing ${selectedPeriod}`}
-                  {t.weakestComponent ? ` · Weakest component: ${t.weakestComponent}` : ''}
+                  {t.belowPassingPeriods.length > 0
+                    ? `Below passing in ${t.belowPassingPeriods.join(', ')}${
+                        t.lowestPeriod && t.lowestPeriodGrade !== null
+                          ? ` (${t.lowestPeriod}: ${t.lowestPeriodGrade.toFixed(2)})`
+                          : ''
+                      }`
+                    : t.borderlinePeriods.length > 0
+                      ? `Borderline in ${t.borderlinePeriods.join(', ')}${
+                          t.lowestPeriod && t.lowestPeriodGrade !== null
+                            ? ` (${t.lowestPeriod}: ${t.lowestPeriodGrade.toFixed(2)})`
+                            : ''
+                        }`
+                      : `Viewing ${selectedPeriod}`}
+                  {t.weakestComponent ? ` - Weakest component: ${t.weakestComponent}` : ''}
                 </span>
                 {t.evaluatedPeriods.length > 1 && (
                   <span className="inline-flex flex-wrap items-center gap-1">
-                    {t.evaluatedPeriods.map((p) => (
-                      <button
-                        key={p}
-                        type="button"
-                        onClick={() => setSelectedPeriod(p)}
-                        className={`rounded border px-2 py-0.5 text-[11px] font-medium cursor-pointer ${
-                          selectedPeriod === p
-                            ? 'border-slate-900 bg-slate-900 text-white'
-                            : p === t.lowestPeriod
-                              ? 'border-red-300 bg-white text-red-800 hover:bg-red-50'
-                              : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        {p}
-                        {p === t.lowestPeriod ? ' (Lowest)' : ''}
-                      </button>
-                    ))}
+                    {t.evaluatedPeriods.map((p) => {
+                      const isBelowPassing = t.belowPassingPeriods.includes(p);
+                      const isBorderline = !isBelowPassing && t.borderlinePeriods.includes(p);
+                      return (
+                        <button
+                          key={p}
+                          type="button"
+                          onClick={() => setSelectedPeriod(p)}
+                          className={`rounded border px-2 py-0.5 text-[11px] font-medium cursor-pointer ${
+                            selectedPeriod === p
+                              ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900'
+                              : isBelowPassing
+                                ? 'border-red-300 bg-white text-red-800 hover:bg-red-50 dark:border-red-700 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950/60'
+                                : isBorderline
+                                  ? 'border-amber-300 bg-white text-amber-800 hover:bg-amber-50 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-300 dark:hover:bg-amber-950/60'
+                                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          {p}
+                          {isBelowPassing
+                            ? ' (Below Passing)'
+                            : isBorderline
+                              ? ' (Borderline)'
+                              : ''}
+                        </button>
+                      );
+                    })}
                   </span>
                 )}
               </div>
             )}
 
             {contextTab === 'attendance' && (
-              <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-700">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-700 dark:text-slate-300">
                 <span className="font-semibold">Where flagged:</span>
                 {absentOrLateSessions.length === 0 ? (
                   <span>No absent or late sessions found.</span>
@@ -757,11 +833,11 @@ export function TeacherView({
                               ? 'border-red-700 bg-red-700 text-white'
                               : 'border-amber-700 bg-amber-700 text-white'
                             : isAbsent
-                              ? 'border-red-300 bg-white text-red-800 hover:bg-red-100'
-                              : 'border-amber-300 bg-white text-amber-800 hover:bg-amber-100'
+                              ? 'border-red-300 bg-white text-red-800 hover:bg-red-100 dark:border-red-700 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950/60'
+                              : 'border-amber-300 bg-white text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-300 dark:hover:bg-amber-950/60'
                         }`}
                       >
-                        {ses.date} · {ses.topic} ({isAbsent ? 'Absent' : 'Late'})
+                        {ses.date} - {ses.topic} ({isAbsent ? 'Absent' : 'Late'})
                       </button>
                     );
                   })
@@ -770,9 +846,12 @@ export function TeacherView({
             )}
 
             {contextTab === 'checklist' && (
-              <div className="text-xs text-slate-700">
-                <span className="font-semibold">Where flagged:</span> Permits checklist · Current status:{' '}
-                <span className="font-mono font-semibold">{t.incStatus}</span>
+              <div className="text-xs text-slate-700 dark:text-slate-300">
+                <span className="font-semibold">Where flagged:</span>{' '}
+                {liveStu && liveStu.pendingChecklists.length > 0
+                  ? `Pending checklists (${liveStu.pendingChecklists.map((c) => c.title).join(', ')}) - `
+                  : ''}
+                Status: <span className="font-mono font-semibold">{t.incStatus}</span>
               </div>
             )}
           </div>
@@ -787,22 +866,19 @@ export function TeacherView({
                 >
                   Overview
                 </Button>
-                {contextTab !== 'attendance' &&
-                  (t.hasExcessiveAbsences ||
-                    t.absentSessionIds.length > 0 ||
-                    t.lateSessionIds.length > 0) && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        const stu = flaggedStudentMap.get(t.studentId);
-                        if (stu) handleJumpFromAnalytics(stu, 'attendance');
-                      }}
-                    >
-                      Attendance
-                    </Button>
-                  )}
-                {contextTab !== 'gradebook' && (
+                {contextTab !== 'attendance' && Boolean(liveStu?.hasExcessiveAbsences) && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const stu = flaggedStudentMap.get(t.studentId);
+                      if (stu) handleJumpFromAnalytics(stu, 'attendance');
+                    }}
+                  >
+                    Attendance
+                  </Button>
+                )}
+                {contextTab !== 'gradebook' && hasGradeIssue && (
                   <Button
                     size="sm"
                     variant="outline"
@@ -811,11 +887,16 @@ export function TeacherView({
                       if (stu) handleJumpFromAnalytics(stu, 'gradebook');
                     }}
                   >
-                    Gradebook ({t.lowestPeriod ?? 'Prelim'})
+                    {t.belowPassingPeriods.length > 0 || t.borderlinePeriods.length > 0
+                      ? `Gradebook (${t.lowestPeriod ?? 'Prelim'})`
+                      : 'Gradebook'}
                   </Button>
                 )}
                 {contextTab !== 'checklist' &&
-                  (t.incStatus === 'INCOMPLETE' || t.incStatus === 'DROPPED') && (
+                  (Boolean(liveStu?.hasIncRisk) ||
+                    t.incStatus === 'DROPPED' ||
+                    t.incStatus === 'FAILED' ||
+                    Boolean(liveStu?.hasPendingChecklists)) && (
                     <Button
                       size="sm"
                       variant="outline"
@@ -824,7 +905,9 @@ export function TeacherView({
                         if (stu) handleJumpFromAnalytics(stu, 'checklist');
                       }}
                     >
-                      Permits &amp; Status
+                      {liveStu?.hasPendingChecklists && !liveStu?.hasIncRisk
+                        ? 'Checklists'
+                        : 'Permits & Status'}
                     </Button>
                   )}
               </>
@@ -1332,10 +1415,17 @@ export function TeacherView({
       return;
     }
     try {
+      const normalizedMaxScores = {
+        Prelim: { ...draftMaxScores.Prelim, profMax: 0 },
+        Premid: { ...draftMaxScores.Premid, profMax: 0 },
+        Midterm: { ...draftMaxScores.Midterm, profMax: 0 },
+        Prefinal: { ...draftMaxScores.Prefinal, profMax: 0 },
+        Final: { ...draftMaxScores.Final, profMax: 0 },
+      };
       await api.updateClassConfig(detail.classAssignment.id, {
         componentWeights: deptWeights.componentWeights,
         periodWeights: deptWeights.periodWeights,
-        periodMaxScores: draftMaxScores,
+        periodMaxScores: normalizedMaxScores,
       });
       await loadDetail(detail.classAssignment.id);
       setBanner({ tone: 'success', text: 'Maximum possible scores saved.' });
@@ -1465,6 +1555,11 @@ export function TeacherView({
             terms={historyData?.terms ?? []}
             departments={historyData?.departments ?? []}
             settings={historyData?.settings ?? settings}
+            currentUser={user}
+            onRecordUpdated={async () => {
+              const histRes = await api.getHistoryRecords();
+              setHistoryData(histRes);
+            }}
             emptyMessage="No archived classes taught by you match the selected search or term filters."
           />
         </div>
@@ -1654,176 +1749,56 @@ export function TeacherView({
           </div>
 
           {selectedPeriod !== 'Average' ? (
-            isMobile ? (
-              <Surface className="overflow-hidden">
-                {(() => {
-                  const m = cls.periodMaxScores[selectedPeriod];
-                  return (
-                    <div className="border-b border-slate-200 bg-slate-50 px-4 py-3 text-[11px] text-slate-600 space-y-1">
-                      <div className="font-semibold text-slate-900">
-                        {selectedPeriod} Max Scores ({detail.section?.name} · Passing ≥{detail.passingGrade})
+            (() => {
+              const activePeriodChecklistMax =
+                checklistBucketIndex.maxPointsByPeriod[selectedPeriod];
+              const showChecklistColumn = activePeriodChecklistMax > 0;
+              return isMobile ? (
+                <Surface className="overflow-hidden">
+                  {(() => {
+                    const m = cls.periodMaxScores[selectedPeriod];
+                    return (
+                      <div className="border-b border-slate-200 bg-slate-50 px-4 py-3 text-[11px] text-slate-600 space-y-1">
+                        <div className="font-semibold text-slate-900">
+                          {selectedPeriod} Max Scores ({detail.section?.name} · Passing ≥{detail.passingGrade})
+                        </div>
+                        <div className="flex flex-wrap gap-x-3 gap-y-0.5 font-mono tabular-nums">
+                          <span>Q/A: {m.qaMax}</span>
+                          {showChecklistColumn && (
+                            <span>Checklist: {activePeriodChecklistMax}</span>
+                          )}
+                          <span>ATT: {m.attMax}</span>
+                          <span>Attitude: {m.attitudeMax}</span>
+                          <span>Exam: {m.examMax}</span>
+                        </div>
                       </div>
-                      <div className="flex flex-wrap gap-x-3 gap-y-0.5 font-mono tabular-nums">
-                        <span>Q/A: {m.qaMax}</span>
-                        <span>Prof: {m.profMax}</span>
-                        <span>ATT: {m.attMax}</span>
-                        <span>Attitude: {m.attitudeMax}</span>
-                        <span>Exam: {m.examMax}</span>
-                      </div>
+                    );
+                  })()}
+                  {sortedRoster.length === 0 ? (
+                    <div className="px-4 py-10 text-center text-xs text-slate-500">
+                      No students enrolled in this class yet. Add students in the Roster tab.
                     </div>
-                  );
-                })()}
-                {sortedRoster.length === 0 ? (
-                  <div className="px-4 py-10 text-center text-xs text-slate-500">
-                    No students enrolled in this class yet. Add students in the Roster tab.
-                  </div>
-                ) : (
-                  <div className="divide-y divide-slate-200">
-                    {sortedRoster.map(({ enrollment, student }, idx) => {
-                      const flagInfo = flaggedStudentMap.get(student.id);
-                      const isFocused = focusedFlaggedTarget?.studentId === student.id;
-                      return (
-                        <GradebookMobileCard
-                          key={student.id}
-                          index={idx}
-                          masterlistNo={enrollment.masterlistNo}
-                          student={student}
-                          input={draftGrades[student.id] ?? EMPTY_INPUT}
-                          maxConfig={cls.periodMaxScores[selectedPeriod]}
-                          componentWeights={cls.componentWeights}
-                          componentLabels={deptWeights.componentLabels}
-                          passingGrade={detail.passingGrade}
-                          isDropped={isEnrollmentDropped(enrollment, incMap[student.id])}
-                          flagInfo={flagInfo}
-                          isFocused={isFocused}
-                          weakestComp={isFocused ? focusedFlaggedTarget.weakestComponent : null}
-                          rowClassName={getFlaggedRowClass(student.id)}
-                          onGradeCellChange={handleGradeCellChange}
-                          onInspectFlagged={handleInspectFlaggedStudent}
-                          onFocusRow={isFocused ? setFocusedRowElement : undefined}
-                        />
-                      );
-                    })}
-                  </div>
-                )}
-              </Surface>
-            ) : (
-              <Surface className="overflow-hidden">
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-slate-100 text-slate-700 border-b border-slate-200">
-                      <th colSpan={3} className="px-3 py-2 text-left font-semibold border-r border-slate-200">
-                        {selectedPeriod} Class Record
-                      </th>
-                      <th colSpan={5} className="px-3 py-2 text-center font-semibold border-r border-slate-200 bg-blue-50/70 text-blue-950">
-                        {deptWeights.componentLabels.qa} ({cls.componentWeights.qa}%)
-                      </th>
-                      <th colSpan={5} className="px-3 py-2 text-center font-semibold border-r border-slate-200 bg-emerald-50/60 text-emerald-950">
-                        {deptWeights.componentLabels.attendance} ({cls.componentWeights.attendance}%)
-                      </th>
-                      <th colSpan={4} className="px-3 py-2 text-center font-semibold border-r border-slate-200 bg-amber-50/60 text-amber-950">
-                        {deptWeights.componentLabels.exam} ({cls.componentWeights.exam}%)
-                      </th>
-                      <th colSpan={5} className="px-3 py-2 text-center font-semibold">
-                        Period Summary
-                      </th>
-                    </tr>
-                    <tr className="bg-slate-50 text-slate-600 border-b border-slate-200 whitespace-nowrap">
-                      <th className="px-2.5 py-2 text-left font-medium">#</th>
-                      <th className="px-2.5 py-2 text-left font-medium">ID #</th>
-                      <th className="px-3 py-2 text-left font-medium border-r border-slate-200 min-w-[180px]">
-                        Student Name
-                      </th>
-                      <th className="px-2 py-2 text-right font-medium">Q/A</th>
-                      <th className="px-2 py-2 text-right font-medium">Prof</th>
-                      <th className="px-2 py-2 text-right font-medium">Total</th>
-                      <th className="px-2 py-2 text-right font-medium">Equiv</th>
-                      <th className="px-2 py-2 text-right font-medium border-r border-slate-200">
-                        {cls.componentWeights.qa}%
-                      </th>
-                      <th className="px-2 py-2 text-right font-medium">ATT</th>
-                      <th className="px-2 py-2 text-right font-medium">Attitude</th>
-                      <th className="px-2 py-2 text-right font-medium">Total</th>
-                      <th className="px-2 py-2 text-right font-medium">Equiv</th>
-                      <th className="px-2 py-2 text-right font-medium border-r border-slate-200">
-                        {cls.componentWeights.attendance}%
-                      </th>
-                      <th className="px-2 py-2 text-right font-medium">Exam</th>
-                      <th className="px-2 py-2 text-right font-medium">Total</th>
-                      <th className="px-2 py-2 text-right font-medium">Equiv</th>
-                      <th className="px-2 py-2 text-right font-medium border-r border-slate-200">
-                        {cls.componentWeights.exam}%
-                      </th>
-                      <th className="px-2 py-2 text-right font-medium">Dec</th>
-                      <th className="px-2 py-2 text-right font-medium">Rnd</th>
-                      <th className="px-2 py-2 text-right font-medium">Adj</th>
-                      <th className="px-2 py-2 text-right font-semibold text-slate-900">Grade</th>
-                      <th className="px-3 py-2 text-center font-medium">Remarks</th>
-                    </tr>
-                    {(() => {
-                      const m = cls.periodMaxScores[selectedPeriod];
-                      return (
-                        <tr className="bg-slate-50/70 text-slate-500 border-b border-slate-200 font-mono tabular-nums text-[11px]">
-                          <td className="px-2.5 py-1.5 font-semibold" colSpan={2}>
-                            MAX
-                          </td>
-                          <td className="px-3 py-1.5 border-r border-slate-200 font-sans">
-                            {detail.section?.name} · {detail.subject?.code}
-                          </td>
-                          <td className="px-2 py-1.5 text-right">{m.qaMax}</td>
-                          <td className="px-2 py-1.5 text-right">{m.profMax}</td>
-                          <td className="px-2 py-1.5 text-right font-semibold">
-                            {m.qaMax + m.profMax}
-                          </td>
-                          <td className="px-2 py-1.5 text-right">100</td>
-                          <td className="px-2 py-1.5 text-right border-r border-slate-200">
-                            {cls.componentWeights.qa}
-                          </td>
-                          <td className="px-2 py-1.5 text-right">{m.attMax}</td>
-                          <td className="px-2 py-1.5 text-right">{m.attitudeMax}</td>
-                          <td className="px-2 py-1.5 text-right font-semibold">
-                            {m.attMax + m.attitudeMax}
-                          </td>
-                          <td className="px-2 py-1.5 text-right">100</td>
-                          <td className="px-2 py-1.5 text-right border-r border-slate-200">
-                            {cls.componentWeights.attendance}
-                          </td>
-                          <td className="px-2 py-1.5 text-right">{m.examMax}</td>
-                          <td className="px-2 py-1.5 text-right font-semibold">{m.examMax}</td>
-                          <td className="px-2 py-1.5 text-right">100</td>
-                          <td className="px-2 py-1.5 text-right border-r border-slate-200">
-                            {cls.componentWeights.exam}
-                          </td>
-                          <td className="px-2 py-1.5 text-right">100</td>
-                          <td className="px-2 py-1.5 text-right">100</td>
-                          <td className="px-2 py-1.5 text-right">0</td>
-                          <td className="px-2 py-1.5 text-right">100</td>
-                          <td className="px-3 py-1.5 text-center">≥{detail.passingGrade}</td>
-                        </tr>
-                      );
-                    })()}
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {sortedRoster.length === 0 ? (
-                      <tr>
-                        <td colSpan={22} className="px-4 py-10 text-center text-sm text-slate-500">
-                          No students enrolled in this class yet. Add students in the Class Roster tab.
-                        </td>
-                      </tr>
-                    ) : (
-                      sortedRoster.map(({ enrollment, student }, idx) => {
+                  ) : (
+                    <div className="divide-y divide-slate-200">
+                      {sortedRoster.map(({ enrollment, student }, idx) => {
                         const flagInfo = flaggedStudentMap.get(student.id);
                         const isFocused = focusedFlaggedTarget?.studentId === student.id;
+                        const checklistBucket = checklistBucketIndex.getBucket(
+                          selectedPeriod,
+                          student.id
+                        );
                         return (
-                          <GradebookDesktopRow
+                          <GradebookMobileCard
                             key={student.id}
                             index={idx}
                             masterlistNo={enrollment.masterlistNo}
                             student={student}
                             input={draftGrades[student.id] ?? EMPTY_INPUT}
                             maxConfig={cls.periodMaxScores[selectedPeriod]}
+                            checklistPoints={checklistBucket.points}
+                            checklistMax={checklistBucket.maxPoints}
                             componentWeights={cls.componentWeights}
+                            componentLabels={deptWeights.componentLabels}
                             passingGrade={detail.passingGrade}
                             isDropped={isEnrollmentDropped(enrollment, incMap[student.id])}
                             flagInfo={flagInfo}
@@ -1835,13 +1810,169 @@ export function TeacherView({
                             onFocusRow={isFocused ? setFocusedRowElement : undefined}
                           />
                         );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </Surface>
-            )
+                      })}
+                    </div>
+                  )}
+                </Surface>
+              ) : (
+                <Surface className="overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-100 text-slate-700 border-b border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700">
+                          <th colSpan={3} className="px-3 py-2 text-left font-semibold border-r border-slate-200 dark:border-slate-700">
+                            {selectedPeriod} Class Record
+                          </th>
+                          <th
+                            colSpan={showChecklistColumn ? 5 : 4}
+                            className="px-3 py-2 text-center font-semibold border-r border-slate-200 dark:border-slate-700 bg-blue-50/70 text-blue-950 dark:bg-blue-950/50 dark:text-sky-200"
+                          >
+                            {deptWeights.componentLabels.qa} ({cls.componentWeights.qa}%)
+                          </th>
+                          <th colSpan={5} className="px-3 py-2 text-center font-semibold border-r border-slate-200 dark:border-slate-700 bg-emerald-50/60 text-emerald-950 dark:bg-emerald-950/50 dark:text-emerald-200">
+                            {deptWeights.componentLabels.attendance} ({cls.componentWeights.attendance}%)
+                          </th>
+                          <th colSpan={4} className="px-3 py-2 text-center font-semibold border-r border-slate-200 dark:border-slate-700 bg-amber-50/60 text-amber-950 dark:bg-amber-950/50 dark:text-amber-200">
+                            {deptWeights.componentLabels.exam} ({cls.componentWeights.exam}%)
+                          </th>
+                          <th colSpan={5} className="px-3 py-2 text-center font-semibold">
+                            Period Summary
+                          </th>
+                        </tr>
+                        <tr className="bg-slate-50 text-slate-600 border-b border-slate-200 dark:bg-slate-800/80 dark:text-slate-300 dark:border-slate-700 whitespace-nowrap">
+                          <th className="px-2.5 py-2 text-left font-medium">#</th>
+                          <th className="px-2.5 py-2 text-left font-medium">ID #</th>
+                          <th className="px-3 py-2 text-left font-medium border-r border-slate-200 dark:border-slate-700 min-w-[180px]">
+                            Student Name
+                          </th>
+                          <th className="px-2 py-2 text-right font-medium">Q/A</th>
+                          {showChecklistColumn && (
+                            <th
+                              className="px-2 py-2 text-right font-medium"
+                              title="Scored Checklist Points"
+                            >
+                              Checklist
+                            </th>
+                          )}
+                          <th className="px-2 py-2 text-right font-medium">Total</th>
+                          <th className="px-2 py-2 text-right font-medium">Equiv</th>
+                          <th className="px-2 py-2 text-right font-medium border-r border-slate-200 dark:border-slate-700">
+                            {cls.componentWeights.qa}%
+                          </th>
+                          <th className="px-2 py-2 text-right font-medium">ATT</th>
+                          <th className="px-2 py-2 text-right font-medium">Attitude</th>
+                          <th className="px-2 py-2 text-right font-medium">Total</th>
+                          <th className="px-2 py-2 text-right font-medium">Equiv</th>
+                          <th className="px-2 py-2 text-right font-medium border-r border-slate-200 dark:border-slate-700">
+                            {cls.componentWeights.attendance}%
+                          </th>
+                          <th className="px-2 py-2 text-right font-medium">Exam</th>
+                          <th className="px-2 py-2 text-right font-medium">Total</th>
+                          <th className="px-2 py-2 text-right font-medium">Equiv</th>
+                          <th className="px-2 py-2 text-right font-medium border-r border-slate-200 dark:border-slate-700">
+                            {cls.componentWeights.exam}%
+                          </th>
+                          <th className="px-2 py-2 text-right font-medium">Dec</th>
+                          <th className="px-2 py-2 text-right font-medium">Rnd</th>
+                          <th className="px-2 py-2 text-right font-medium">Adj</th>
+                          <th className="px-2 py-2 text-right font-semibold text-slate-900 dark:text-slate-100">Grade</th>
+                          <th className="px-3 py-2 text-center font-medium">Remarks</th>
+                        </tr>
+                        {(() => {
+                          const m = cls.periodMaxScores[selectedPeriod];
+                          return (
+                            <tr className="bg-slate-50/70 text-slate-500 border-b border-slate-200 font-mono tabular-nums text-[11px]">
+                              <td className="px-2.5 py-1.5 font-semibold" colSpan={2}>
+                                MAX
+                              </td>
+                              <td className="px-3 py-1.5 border-r border-slate-200 font-sans">
+                                {detail.section?.name} · {detail.subject?.code}
+                              </td>
+                              <td className="px-2 py-1.5 text-right">{m.qaMax}</td>
+                              {showChecklistColumn && (
+                                <td className="px-2 py-1.5 text-right">
+                                  {activePeriodChecklistMax}
+                                </td>
+                              )}
+                              <td className="px-2 py-1.5 text-right font-semibold">
+                                {round2(m.qaMax + activePeriodChecklistMax)}
+                              </td>
+                              <td className="px-2 py-1.5 text-right">100</td>
+                              <td className="px-2 py-1.5 text-right border-r border-slate-200">
+                                {cls.componentWeights.qa}
+                              </td>
+                              <td className="px-2 py-1.5 text-right">{m.attMax}</td>
+                              <td className="px-2 py-1.5 text-right">{m.attitudeMax}</td>
+                              <td className="px-2 py-1.5 text-right font-semibold">
+                                {m.attMax + m.attitudeMax}
+                              </td>
+                              <td className="px-2 py-1.5 text-right">100</td>
+                              <td className="px-2 py-1.5 text-right border-r border-slate-200">
+                                {cls.componentWeights.attendance}
+                              </td>
+                              <td className="px-2 py-1.5 text-right">{m.examMax}</td>
+                              <td className="px-2 py-1.5 text-right font-semibold">{m.examMax}</td>
+                              <td className="px-2 py-1.5 text-right">100</td>
+                              <td className="px-2 py-1.5 text-right border-r border-slate-200">
+                                {cls.componentWeights.exam}
+                              </td>
+                              <td className="px-2 py-1.5 text-right">100</td>
+                              <td className="px-2 py-1.5 text-right">100</td>
+                              <td className="px-2 py-1.5 text-right">0</td>
+                              <td className="px-2 py-1.5 text-right">100</td>
+                              <td className="px-3 py-1.5 text-center">≥{detail.passingGrade}</td>
+                            </tr>
+                          );
+                        })()}
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {sortedRoster.length === 0 ? (
+                          <tr>
+                            <td
+                              colSpan={showChecklistColumn ? 22 : 21}
+                              className="px-4 py-10 text-center text-sm text-slate-500"
+                            >
+                              No students enrolled in this class yet. Add students in the Class Roster tab.
+                            </td>
+                          </tr>
+                        ) : (
+                          sortedRoster.map(({ enrollment, student }, idx) => {
+                            const flagInfo = flaggedStudentMap.get(student.id);
+                            const isFocused = focusedFlaggedTarget?.studentId === student.id;
+                            const checklistBucket = checklistBucketIndex.getBucket(
+                              selectedPeriod,
+                              student.id
+                            );
+                            return (
+                              <GradebookDesktopRow
+                                key={student.id}
+                                index={idx}
+                                masterlistNo={enrollment.masterlistNo}
+                                student={student}
+                                input={draftGrades[student.id] ?? EMPTY_INPUT}
+                                maxConfig={cls.periodMaxScores[selectedPeriod]}
+                                checklistPoints={checklistBucket.points}
+                                checklistMax={checklistBucket.maxPoints}
+                                componentWeights={cls.componentWeights}
+                                passingGrade={detail.passingGrade}
+                                isDropped={isEnrollmentDropped(enrollment, incMap[student.id])}
+                                flagInfo={flagInfo}
+                                isFocused={isFocused}
+                                weakestComp={isFocused ? focusedFlaggedTarget.weakestComponent : null}
+                                rowClassName={getFlaggedRowClass(student.id)}
+                                onGradeCellChange={handleGradeCellChange}
+                                onInspectFlagged={handleInspectFlaggedStudent}
+                                onFocusRow={isFocused ? setFocusedRowElement : undefined}
+                              />
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </Surface>
+              );
+            })()
           ) : isMobile ? (
             <Surface className="overflow-hidden">
               <div className="divide-y divide-slate-200">
@@ -1940,7 +2071,7 @@ export function TeacherView({
                     Dated Activities
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Activities auto-aggregate into period Q/A, Prof, Participation, or Exam totals.
+                    Activities auto-aggregate into period Q/A, Participation, or Exam totals.
                   </p>
                 </div>
                 <Button
@@ -2478,55 +2609,72 @@ export function TeacherView({
                             >
                               <div className="flex items-start justify-between gap-2">
                                 <div className="min-w-0 space-y-1">
-                                  <div className="font-medium text-slate-900 break-words">
-                                    <span className="font-mono tabular-nums text-slate-400 mr-1.5">
+                                  <div className="font-medium text-slate-900 dark:text-slate-100 break-words">
+                                    <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500 mr-1.5">
                                       #{enrollment.masterlistNo}
                                     </span>
-                                    {student.fullName}
+                                    {flagInfo ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleInspectFlaggedStudent(student.id)}
+                                        className="text-left hover:underline decoration-red-400 underline-offset-2 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-700 dark:focus-visible:outline-sky-400 rounded"
+                                      >
+                                        {student.fullName}
+                                      </button>
+                                    ) : (
+                                      student.fullName
+                                    )}
                                   </div>
-                                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                                     <span className="font-mono">{student.identifier}</span>
                                     {student.rfid && (
-                                      <span className="font-mono rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-700">
+                                      <span className="font-mono rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-700 dark:text-slate-300">
                                         RFID: {student.rfid}
                                       </span>
                                     )}
                                     <span
                                       className={`font-mono tabular-nums ${
                                         flagInfo?.hasExcessiveAbsences
-                                          ? 'font-bold text-red-700'
-                                          : 'text-slate-600'
+                                          ? 'font-bold text-red-700 dark:text-red-300'
+                                          : 'text-slate-600 dark:text-slate-300'
                                       }`}
                                     >
                                       Rate: {sum.ratePercent}%
                                     </span>
                                     {flagInfo && (
-                                      <span
-                                        className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                                          flagInfo.riskLevel === 'critical'
-                                            ? 'bg-red-100 text-red-800 border border-red-200'
-                                            : flagInfo.riskLevel === 'warning'
-                                              ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                                              : 'bg-sky-100 text-sky-800 border border-sky-200'
-                                        }`}
-                                      >
-                                        <AlertTriangle className="h-3 w-3" />
-                                        {flagInfo.hasExcessiveAbsences ? `${flagInfo.absentCount} Abs` : 'Flagged'}
-                                      </span>
+                                      <FlaggedBadge
+                                        riskLevel={flagInfo.riskLevel}
+                                        reasons={flagInfo.reasons}
+                                        studentName={student.fullName}
+                                        label={
+                                          flagInfo.hasExcessiveAbsences
+                                            ? `${flagInfo.absentCount} Abs`
+                                            : 'Flagged'
+                                        }
+                                        onClick={() => handleInspectFlaggedStudent(student.id)}
+                                      />
                                     )}
                                   </div>
+                                  {flagInfo && flagInfo.reasons.length > 0 && (
+                                    <div className="text-[11px] font-normal text-slate-600 dark:text-slate-300 leading-snug">
+                                      {flagInfo.reasons[0]}
+                                      {flagInfo.reasons.length > 1
+                                        ? ` (+${flagInfo.reasons.length - 1} more)`
+                                        : ''}
+                                    </div>
+                                  )}
                                 </div>
                                 <div className="shrink-0 flex flex-col items-end gap-1">
                                   <StatusTag tone={getStatusPillTone(status)}>
                                     {status ?? 'Unmarked'}
                                   </StatusTag>
                                   {liveRec?.recordedVia === 'rfid' && (
-                                    <span className="text-[10px] text-blue-700 font-medium">
+                                    <span className="text-[10px] text-blue-700 dark:text-sky-300 font-medium">
                                       via RFID
                                     </span>
                                   )}
                                   {liveRec?.recordedVia === 'auto_absent' && (
-                                    <span className="text-[10px] text-red-700 font-medium">
+                                    <span className="text-[10px] text-red-700 dark:text-red-300 font-medium">
                                       Auto-absent
                                     </span>
                                   )}
@@ -2567,7 +2715,7 @@ export function TeacherView({
                     ) : (
                       <div className="overflow-x-auto">
                         <table className="w-full text-left text-xs">
-                          <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                          <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 dark:bg-slate-800/80 dark:text-slate-300 dark:border-slate-700">
                             <tr>
                               <th className="px-4 py-2.5 font-medium">#</th>
                               <th className="px-4 py-2.5 font-medium">Student</th>
@@ -2576,7 +2724,7 @@ export function TeacherView({
                               <th className="px-4 py-2.5 font-medium text-right">Mark Roll Call</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-100">
+                          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                             {filteredAttendanceRoster.map(({ enrollment, student }) => {
                               const sum = attendanceSummaryByStudentId.get(student.id) ?? {
                                 present: 0,
@@ -2599,44 +2747,60 @@ export function TeacherView({
                                   data-focused-flagged={isFocused ? 'true' : 'false'}
                                   className={getFlaggedRowClass(student.id)}
                                 >
-                                  <td className="px-4 py-2.5 font-mono tabular-nums text-slate-500">
+                                  <td className="px-4 py-2.5 font-mono tabular-nums text-slate-500 dark:text-slate-400">
                                     {enrollment.masterlistNo}
                                   </td>
-                                  <td className="px-4 py-2.5 font-medium text-slate-900">
+                                  <td className="px-4 py-2.5 font-medium text-slate-900 dark:text-slate-100">
                                     <div className="flex flex-wrap items-center gap-1.5">
-                                      <span>{student.fullName}</span>
-                                      {flagInfo && (
-                                        <span
-                                          title={flagInfo.reasons.join(' · ')}
-                                          className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                                            flagInfo.riskLevel === 'critical'
-                                              ? 'bg-red-100 text-red-800 border border-red-200'
-                                              : flagInfo.riskLevel === 'warning'
-                                                ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                                                : 'bg-sky-100 text-sky-800 border border-sky-200'
-                                          }`}
+                                      {flagInfo ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleInspectFlaggedStudent(student.id)}
+                                          className="text-left font-medium text-slate-900 dark:text-slate-100 hover:text-blue-900 dark:hover:text-sky-300 hover:underline decoration-red-400 underline-offset-2 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-700 dark:focus-visible:outline-sky-400 rounded"
                                         >
-                                          <AlertTriangle className="h-3 w-3" />
-                                          {flagInfo.hasExcessiveAbsences ? `${flagInfo.absentCount} Abs` : 'Flagged'}
-                                        </span>
+                                          {student.fullName}
+                                        </button>
+                                      ) : (
+                                        <span>{student.fullName}</span>
+                                      )}
+                                      {flagInfo && (
+                                        <FlaggedBadge
+                                          riskLevel={flagInfo.riskLevel}
+                                          reasons={flagInfo.reasons}
+                                          studentName={student.fullName}
+                                          label={
+                                            flagInfo.hasExcessiveAbsences
+                                              ? `${flagInfo.absentCount} Abs`
+                                              : 'Flagged'
+                                          }
+                                          onClick={() => handleInspectFlaggedStudent(student.id)}
+                                        />
                                       )}
                                     </div>
-                                    <div className="mt-0.5 flex items-center gap-2 text-[11px] font-normal text-slate-500">
+                                    {flagInfo && flagInfo.reasons.length > 0 && (
+                                      <div className="mt-0.5 text-[10px] font-normal text-slate-600 dark:text-slate-300 truncate max-w-[280px]">
+                                        {flagInfo.reasons[0]}
+                                        {flagInfo.reasons.length > 1
+                                          ? ` (+${flagInfo.reasons.length - 1} more)`
+                                          : ''}
+                                      </div>
+                                    )}
+                                    <div className="mt-0.5 flex items-center gap-2 text-[11px] font-normal text-slate-500 dark:text-slate-400">
                                       <span className="font-mono">{student.identifier}</span>
                                       {student.rfid ? (
-                                        <span className="font-mono text-slate-600">
+                                        <span className="font-mono text-slate-600 dark:text-slate-300">
                                           RFID: {student.rfid}
                                         </span>
                                       ) : (
-                                        <span className="text-slate-400">No RFID</span>
+                                        <span className="text-slate-400 dark:text-slate-500">No RFID</span>
                                       )}
                                     </div>
                                   </td>
                                   <td
                                     className={`px-4 py-2.5 text-right font-mono tabular-nums ${
                                       flagInfo?.hasExcessiveAbsences
-                                        ? 'font-bold text-red-700'
-                                        : 'text-slate-600'
+                                        ? 'font-bold text-red-700 dark:text-red-300'
+                                        : 'text-slate-600 dark:text-slate-300'
                                     }`}
                                   >
                                     {sum.ratePercent}%
@@ -3198,7 +3362,6 @@ export function TeacherView({
                         {(
                           [
                             ['qaMax', 'Q/A Max'],
-                            ['profMax', 'Prof Max'],
                             ['attMax', 'ATT Max'],
                             ['attitudeMax', 'Attitude Max'],
                             ['examMax', 'Exam Max'],
@@ -3238,7 +3401,6 @@ export function TeacherView({
                       <tr>
                         <th className="px-3 py-2 font-medium">Period</th>
                         <th className="px-3 py-2 font-medium">Q/A Max</th>
-                        <th className="px-3 py-2 font-medium">Prof Max</th>
                         <th className="px-3 py-2 font-medium">ATT Max</th>
                         <th className="px-3 py-2 font-medium">Attitude Max</th>
                         <th className="px-3 py-2 font-medium">Exam Max</th>
@@ -3249,7 +3411,7 @@ export function TeacherView({
                         <tr key={p}>
                           <td className="px-3 py-2 font-semibold text-slate-900">{p}</td>
                           {(
-                            ['qaMax', 'profMax', 'attMax', 'attitudeMax', 'examMax'] as const
+                            ['qaMax', 'attMax', 'attitudeMax', 'examMax'] as const
                           ).map((field) => (
                             <td key={field} className="px-3 py-1.5">
                               <input
@@ -3318,6 +3480,14 @@ export function TeacherView({
           terms={historyData?.terms ?? []}
           departments={historyData?.departments ?? allDepartments}
           settings={historyData?.settings ?? settings}
+          currentUser={user}
+          onRecordUpdated={async () => {
+            const histRes = await api.getHistoryRecords();
+            setHistoryData(histRes);
+            if (selectedClassId) {
+              await loadDetail(selectedClassId);
+            }
+          }}
           emptyMessage="No archived classes taught by you match the selected search or term filters."
         />
       )}
@@ -3365,7 +3535,6 @@ export function TeacherView({
               >
                 <option value="Quiz">Quiz</option>
                 <option value="Assignment">Assignment</option>
-                <option value="Professionalism">Professionalism</option>
                 <option value="Participation">Participation</option>
                 <option value="Examination">Examination</option>
               </Select>

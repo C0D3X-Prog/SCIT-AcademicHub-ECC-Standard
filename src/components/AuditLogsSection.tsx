@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Shield } from 'lucide-react';
 import { useIsMobile } from '../lib/useMediaQuery';
+import { formatRoleLabel } from '../lib/utils';
 import { AuditLog, Department, SystemSettings } from '../types/academic';
 import { Select, StatusTag, Surface } from './ui/primitives';
 
@@ -121,7 +122,7 @@ export function AuditLogsSection({
                 <p className="text-slate-800 leading-relaxed">{log.details}</p>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
                   <span className="font-medium text-slate-800">
-                    {log.actorName} ({log.actorRole.replace(/_/g, ' ')})
+                    {log.actorName} ({formatRoleLabel(log.actorRole)})
                   </span>
                   <span>·</span>
                   <span>
@@ -177,7 +178,7 @@ export function AuditLogsSection({
                         : 'Institution / unassigned'}
                     </td>
                     <td className="whitespace-nowrap px-4 py-2.5 font-medium text-slate-900">
-                      {log.actorName} ({log.actorRole.replace(/_/g, ' ')})
+                      {log.actorName} ({formatRoleLabel(log.actorRole)})
                     </td>
                     <td className="px-4 py-2.5">
                       <StatusTag tone="neutral">{formatAction(log.action)}</StatusTag>

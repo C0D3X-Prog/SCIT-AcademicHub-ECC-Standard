@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { AlertCircle, ArrowRight, GraduationCap, Lock, ShieldCheck } from 'lucide-react';
 import { api, DemoAccountInfo, isAbortError, LoginResponse } from '../lib/api';
+import { formatRoleLabel } from '../lib/utils';
 import { Button, Input, Label, StatusTag, Surface } from './ui/primitives';
 
 const loginSchema = z.object({
@@ -12,13 +13,6 @@ const loginSchema = z.object({
 });
 
 type LoginFormValues = z.infer<typeof loginSchema>;
-
-const ROLE_LABELS: Record<string, string> = {
-  super_admin: 'Super Admin',
-  program_head: 'Program Head',
-  teacher: 'Teacher',
-  student: 'Student',
-};
 
 export function LoginView({
   onAuthenticated,
@@ -215,7 +209,7 @@ export function LoginView({
                     >
                       <div className="flex items-center justify-between gap-2 w-full">
                         <StatusTag tone="info">
-                          {ROLE_LABELS[acc.role] ?? acc.role}
+                          {formatRoleLabel(acc.role)}
                         </StatusTag>
                         <span className="text-xs font-mono text-slate-500">
                           {acc.departmentCode}

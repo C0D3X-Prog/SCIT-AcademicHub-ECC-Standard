@@ -667,6 +667,133 @@ export function getSectionInlineCompletion<T extends SectionSuggestionInput>(
   };
 }
 
+export interface InstructorSuggestionInput {
+  id: string;
+  fullName: string;
+  departmentId?: string | null;
+  identifier?: string;
+}
+
+export function getInstructorDepartmentInfo(
+  instructor: Pick<InstructorSuggestionInput, 'departmentId'>,
+  departments: readonly DepartmentSuggestionInput[]
+): { code: string; name: string | null; isAssigned: boolean } {
+  if (!instructor.departmentId) {
+    return { code: 'Unassigned Dept', name: null, isAssigned: false };
+  }
+  const dept = departments.find((d) => d.id === instructor.departmentId);
+  if (!dept) {
+    return { code: 'Unassigned Dept', name: null, isAssigned: false };
+  }
+  const code = dept.code.trim() || dept.name.trim() || 'Unassigned Dept';
+  const name = dept.name.trim() || null;
+  return { code, name, isAssigned: true };
+}
+
+export function formatInstructorLabel(
+  instructor: Pick<InstructorSuggestionInput, 'fullName' | 'departmentId'>,
+  departments: readonly DepartmentSuggestionInput[]
+): string {
+  const { code } = getInstructorDepartmentInfo(instructor, departments);
+  return `${instructor.fullName} - ${code}`;
+}
+
+export function filterAndRankInstructors<T extends InstructorSuggestionInput>(
+  instructors: readonly T[],
+  departments: readonly DepartmentSuggestionInput[],
+  query: string
+): T[] {
+  const q = query.trim().toLowerCase();
+  if (!q) {
+    return [...instructors].sort((a, b) => a.fullName.localeCompare(b.fullName));
+  }
+
+  const deptById = new Map(departments.map((d) => [d.id, d]));
+  const scored: Array<{ instructor: T; rank: number; name: string }> = [];
+
+  for (const instructor of instructors) {
+    const dept = instructor.departmentId ? deptById.get(instructor.departmentId) : undefined;
+    const deptCodeLower = (dept?.code ?? 'unassigned dept').toLowerCase();
+    const deptNameLower = (dept?.name ?? 'unassigned dept').toLowerCase();
+    const nameLower = instructor.fullName.toLowerCase();
+    const idLower = (instructor.identifier ?? '').toLowerCase();
+    const fullLabel = formatInstructorLabel(instructor, departments);
+    const fullLower = fullLabel.toLowerCase();
+
+    if (
+      nameLower === q ||
+      idLower === q ||
+      deptCodeLower === q ||
+      fullLower === q
+    ) {
+      scored.push({ instructor, rank: 0, name: instructor.fullName });
+    } else if (nameLower.startsWith(q)) {
+      scored.push({ instructor, rank: 1, name: instructor.fullName });
+    } else if (fullLower.startsWith(q)) {
+      scored.push({ instructor, rank: 2, name: instructor.fullName });
+    } else if (deptCodeLower.startsWith(q) || deptNameLower.startsWith(q)) {
+      scored.push({ instructor, rank: 3, name: instructor.fullName });
+    } else if (
+      nameLower.includes(q) ||
+      fullLower.includes(q) ||
+      deptCodeLower.includes(q) ||
+      deptNameLower.includes(q) ||
+      (idLower && idLower.includes(q))
+    ) {
+      scored.push({ instructor, rank: 4, name: instructor.fullName });
+    }
+  }
+
+  scored.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+  return scored.map((entry) => entry.instructor);
+}
+
+export function findExactInstructorMatch<T extends InstructorSuggestionInput>(
+  instructors: readonly T[],
+  departments: readonly DepartmentSuggestionInput[],
+  query: string
+): T | null {
+  const q = query.trim().toLowerCase();
+  if (!q) return null;
+
+  const fullMatch = instructors.find(
+    (instructor) => formatInstructorLabel(instructor, departments).toLowerCase() === q
+  );
+  if (fullMatch) return fullMatch;
+
+  const nameMatches = instructors.filter(
+    (instructor) => instructor.fullName.toLowerCase() === q
+  );
+  if (nameMatches.length === 1) return nameMatches[0];
+
+  return null;
+}
+
+export function getInstructorInlineCompletion<T extends InstructorSuggestionInput>(
+  instructors: readonly T[],
+  departments: readonly DepartmentSuggestionInput[],
+  typedQuery: string
+): { instructor: T; completedText: string; selectionStart: number; selectionEnd: number } | null {
+  if (!typedQuery) return null;
+  if (!typedQuery.trimStart()) return null;
+
+  const qLower = typedQuery.toLowerCase();
+  const ranked = filterAndRankInstructors(instructors, departments, typedQuery);
+  const prefixMatch = ranked.find((instructor) =>
+    formatInstructorLabel(instructor, departments).toLowerCase().startsWith(qLower)
+  );
+  if (!prefixMatch) return null;
+
+  const fullLabel = formatInstructorLabel(prefixMatch, departments);
+  const completedText = `${typedQuery}${fullLabel.slice(typedQuery.length)}`;
+  return {
+    instructor: prefixMatch,
+    completedText,
+    selectionStart: typedQuery.length,
+    selectionEnd: completedText.length,
+  };
+}
+
 export interface RoomOwnershipActor {
   id: string;
   role: string;

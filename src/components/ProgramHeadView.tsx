@@ -17,8 +17,13 @@ import {
   EnrichedRoomScheduleRequest,
   isAbortError,
 } from '../lib/api';
-import { WorkspaceAnalyticsPayload } from '../lib/analytics';
-import { isEnrollmentDropped } from '../lib/checklist';
+import {
+  analyzeClass,
+  getClassFlaggedCounts,
+  isStudentFlagged,
+  WorkspaceAnalyticsPayload,
+} from '../lib/analytics';
+import { buildClassChecklistBucketIndex, isEnrollmentDropped } from '../lib/checklist';
 import { ParsedBulkRow } from '../lib/excel';
 import {
   computeStudentRecordSummary,
@@ -30,6 +35,7 @@ import { HistoryRecordsPayload } from '../lib/history';
 import { StudentLocationRecord } from '../lib/studentLookup';
 import { useDebouncedValue } from '../lib/useDebouncedValue';
 import { useIsMobile } from '../lib/useMediaQuery';
+import { formatRoleLabel } from '../lib/utils';
 import {
   AuditLog,
   Department,
@@ -45,6 +51,7 @@ import {
 } from '../types/academic';
 import { GradeDistributionBars, MetricBar, PeriodPerformanceChart } from './AnalyticsVisuals';
 import { BulkImportModal } from './BulkImportModal';
+import { FlaggedBadge } from './FlaggedBadge';
 import { ProgramHeadScheduleSection } from './ProgramHeadScheduleSection';
 import { AuditLogsSection } from './AuditLogsSection';
 import { HistoryLogsSection } from './HistoryLogsSection';
@@ -114,6 +121,7 @@ export function ProgramHeadView({
 
   // Read-only class detail modal & student locator modal
   const [inspectDetail, setInspectDetail] = useState<ClassDetailResponse | null>(null);
+  const [inspectFilter, setInspectFilter] = useState<'all' | 'flagged'>('all');
   const [analytics, setAnalytics] = useState<WorkspaceAnalyticsPayload | null>(null);
   const [historyData, setHistoryData] = useState<HistoryRecordsPayload | null>(null);
   const [studentLocationMap, setStudentLocationMap] = useState<Record<string, StudentLocationRecord>>({});
@@ -284,7 +292,10 @@ export function ProgramHeadView({
             ? { yearLevel: formYearLevel, rfid: normalizedRfid }
             : {}),
         });
-        setBanner({ tone: 'success', text: `Created ${userModalRole} account for ${formFullName}.` });
+        setBanner({
+          tone: 'success',
+          text: `Created ${formatRoleLabel(userModalRole)} account for ${formFullName}.`,
+        });
       }
       setUserModalOpen(false);
       await loadAll();
@@ -333,9 +344,13 @@ export function ProgramHeadView({
     };
   };
 
-  const handleInspectClass = async (classId: string) => {
+  const handleInspectClass = async (
+    classId: string,
+    initialFilter: 'all' | 'flagged' = 'all'
+  ) => {
     try {
       const detail = await api.getClassDetail(classId);
+      setInspectFilter(initialFilter);
       setInspectDetail(detail);
     } catch (err) {
       setBanner({
@@ -469,52 +484,52 @@ export function ProgramHeadView({
         <div className="space-y-6" data-testid="program-head-analytics">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
             <Surface className="p-4 sm:p-5">
-              <div className="text-xs text-slate-500">Department Mean Standing</div>
-              <div className="mt-2 text-2xl font-bold font-mono tabular-nums text-slate-900">
+              <div className="text-xs text-slate-500 dark:text-slate-400">Department Mean Standing</div>
+              <div className="mt-2 text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
                 {analytics?.summary.averageGrade !== null && analytics?.summary.averageGrade !== undefined
                   ? analytics.summary.averageGrade.toFixed(2)
                   : '-'}
               </div>
-              <div className="mt-1 text-xs text-slate-500 font-mono tabular-nums">
+              <div className="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                 {analytics?.summary.passRate !== null && analytics?.summary.passRate !== undefined
                   ? `${analytics.summary.passRate.toFixed(1)}% pass rate`
                   : `${classes.length} active classes`}
               </div>
             </Surface>
             <Surface className="p-4 sm:p-5">
-              <div className="text-xs text-slate-500">Department Attendance Rate</div>
-              <div className="mt-2 text-2xl font-bold font-mono tabular-nums text-slate-900">
+              <div className="text-xs text-slate-500 dark:text-slate-400">Department Attendance Rate</div>
+              <div className="mt-2 text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
                 {analytics?.summary.averageAttendanceRate !== null &&
                 analytics?.summary.averageAttendanceRate !== undefined
                   ? `${analytics.summary.averageAttendanceRate.toFixed(1)}%`
                   : '-'}
               </div>
-              <div className="mt-1 text-xs text-slate-500 font-mono tabular-nums">
-                {activeStudentCount} active students · {activeTeacherCount} faculty
+              <div className="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                {activeStudentCount} active students - {activeTeacherCount} faculty
               </div>
             </Surface>
             <Surface className="p-4 sm:p-5">
-              <div className="text-xs text-slate-500">Flagged At-Risk Enrollments</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">Flagged At-Risk Enrollments</div>
               <div
                 className={`mt-2 text-2xl font-bold font-mono tabular-nums ${
-                  (analytics?.summary.atRiskTotalCount ?? 0) > 0
-                    ? 'text-red-700'
-                    : 'text-emerald-700'
+                  (analytics?.summary.flaggedTotalCount ?? 0) > 0
+                    ? 'text-red-700 dark:text-red-300'
+                    : 'text-emerald-700 dark:text-emerald-300'
                 }`}
               >
-                {analytics?.summary.atRiskTotalCount ?? 0}
+                {analytics?.summary.flaggedTotalCount ?? 0}
               </div>
-              <div className="mt-1 text-xs text-slate-500 font-mono tabular-nums">
-                {analytics?.summary.excessiveAbsenceCount ?? 0} excessive absences ·{' '}
-                {analytics?.summary.lowPerformanceCount ?? 0} low standing
+              <div className="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                {analytics?.summary.excessiveAbsenceCount ?? 0} excessive absences -{' '}
+                {analytics?.summary.lowGradeTotalCount ?? 0} low/borderline standing
               </div>
             </Surface>
             <Surface className="p-4 sm:p-5">
-              <div className="text-xs text-slate-500">Period Release Compliance</div>
-              <div className="mt-2 text-2xl font-bold font-mono tabular-nums text-slate-900">
+              <div className="text-xs text-slate-500 dark:text-slate-400">Period Release Compliance</div>
+              <div className="mt-2 text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
                 {analytics ? `${analytics.summary.releaseCompletionRate.toFixed(0)}%` : '0%'}
               </div>
-              <div className="mt-1 text-xs text-slate-500 font-mono tabular-nums">
+              <div className="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                 {releasedSheetsCount} / {classes.length * 5} sheets published
               </div>
             </Surface>
@@ -524,10 +539,10 @@ export function ProgramHeadView({
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
               <Surface className="lg:col-span-7 p-4 sm:p-5 flex flex-col justify-between">
                 <div>
-                  <h2 className="text-sm font-semibold text-slate-900">
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                     {myDept?.code} Period Performance Trend
                   </h2>
-                  <p className="mt-0.5 text-xs text-slate-500">
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                     Department-wide mean grade per grading period against passing threshold ({analytics.passingGrade}).
                   </p>
                 </div>
@@ -540,10 +555,10 @@ export function ProgramHeadView({
               </Surface>
 
               <Surface className="lg:col-span-5 p-4 sm:p-5">
-                <h2 className="text-sm font-semibold text-slate-900">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   {myDept?.code} Grade Distribution
                 </h2>
-                <p className="mt-0.5 mb-4 text-xs text-slate-500">
+                <p className="mt-0.5 mb-4 text-xs text-slate-500 dark:text-slate-400">
                   Student standing spread across {analytics.summary.totalEnrollments} class enrollments.
                 </p>
                 <GradeDistributionBars bands={analytics.gradeBands} />
@@ -552,13 +567,13 @@ export function ProgramHeadView({
           )}
 
           <Surface className="overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 sm:px-5 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-5 py-3.5">
               <div className="min-w-0">
-                <h2 className="text-sm font-semibold text-slate-900">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   {myDept?.code} Class Analytics & Risk Matrix
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Per-class academic standing, attendance, and flagged student counts.
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Per-class academic standing, attendance, and clickable At Risk counts.
                 </p>
               </div>
               <Button size="sm" variant="outline" onClick={() => onTabChange('assignments')}>
@@ -566,87 +581,102 @@ export function ProgramHeadView({
               </Button>
             </div>
             {isMobile ? (
-              <div className="divide-y divide-slate-200">
+              <div className="divide-y divide-slate-200 dark:divide-slate-800">
                 {(analytics?.classes ?? []).length === 0 ? (
-                  <div className="px-4 py-8 text-center text-xs text-slate-500">
+                  <div className="px-4 py-8 text-center text-xs text-slate-500 dark:text-slate-400">
                     No scheduled classes in {myDept?.code} yet.
                   </div>
                 ) : (
-                  (analytics?.classes ?? []).map((c) => (
-                    <div key={c.classId} className="p-4 space-y-3 text-xs">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="font-semibold text-slate-900">
-                            {c.subjectCode} - {c.sectionName}
+                  (analytics?.classes ?? []).map((c) => {
+                    const counts = getClassFlaggedCounts(c);
+                    return (
+                      <div key={c.classId} className="p-4 space-y-3 text-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900 dark:text-slate-100">
+                              {c.subjectCode} - {c.sectionName}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {c.roomName} - {c.scheduleSlot}
+                            </div>
+                            <div className="text-[11px] text-slate-700 dark:text-slate-300 mt-0.5">{c.teacherName}</div>
                           </div>
-                          <div className="text-[11px] text-slate-500">
-                            {c.roomName} · {c.scheduleSlot}
-                          </div>
-                          <div className="text-[11px] text-slate-700 mt-0.5">{c.teacherName}</div>
-                        </div>
-                        {c.atRiskTotalCount > 0 ? (
-                          <StatusTag tone="warning">
-                            {c.atRiskTotalCount} flagged
-                          </StatusTag>
-                        ) : (
-                          <StatusTag tone="success">0 flagged</StatusTag>
-                        )}
-                      </div>
-                      <div className="grid grid-cols-2 gap-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
-                        <div>
-                          <div className="text-[10px] text-slate-500">Roster / Mean</div>
-                          <div className="font-mono tabular-nums font-semibold text-slate-900">
-                            {c.enrolledCount} · {c.averageStanding !== null ? c.averageStanding.toFixed(2) : '-'}
-                          </div>
-                        </div>
-                        <div>
-                          <div className="text-[10px] text-slate-500">Attendance</div>
-                          <div className="font-mono tabular-nums font-semibold text-slate-800">
-                            {c.averageAttendanceRate !== null
-                              ? `${c.averageAttendanceRate.toFixed(1)}%`
-                              : '-'}
-                          </div>
-                        </div>
-                        <div className="col-span-2 flex items-center justify-between gap-2">
-                          <span className="text-[10px] text-slate-500">Pass Rate</span>
-                          <MetricBar
-                            value={c.passRate}
-                            tone={
-                              c.passRate === null
-                                ? 'info'
-                                : c.passRate >= 80
-                                  ? 'success'
-                                  : c.passRate >= 65
-                                    ? 'warning'
-                                    : 'danger'
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleInspectClass(
+                                c.classId,
+                                counts.flaggedCount > 0 ? 'flagged' : 'all'
+                              )
                             }
-                          />
+                            aria-label={`Inspect ${counts.flaggedCount > 0 ? 'flagged students' : 'class roster'} in ${c.subjectCode} - ${c.sectionName}`}
+                            className="cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-blue-700 dark:focus-visible:outline-sky-400 hover:brightness-95 dark:hover:brightness-110 transition"
+                          >
+                            {counts.flaggedCount > 0 ? (
+                              <StatusTag tone="warning">
+                                {counts.flaggedCount} ({counts.excessiveAbsenceCount} abs / {counts.lowGradeCount} low)
+                              </StatusTag>
+                            ) : (
+                              <StatusTag tone="success">0 At Risk</StatusTag>
+                            )}
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2.5 rounded-lg border border-slate-200 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-800/70 p-2.5">
+                          <div>
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400">Roster / Mean</div>
+                            <div className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
+                              {c.enrolledCount} - {c.averageStanding !== null ? c.averageStanding.toFixed(2) : '-'}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400">Attendance</div>
+                            <div className="font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-200">
+                              {c.averageAttendanceRate !== null
+                                ? `${c.averageAttendanceRate.toFixed(1)}%`
+                                : '-'}
+                            </div>
+                          </div>
+                          <div className="col-span-2 flex items-center justify-between gap-2">
+                            <span className="text-[10px] text-slate-500 dark:text-slate-400">Pass Rate</span>
+                            <MetricBar
+                              value={c.passRate}
+                              tone={
+                                c.passRate === null
+                                  ? 'info'
+                                  : c.passRate >= 80
+                                    ? 'success'
+                                    : c.passRate >= 65
+                                      ? 'warning'
+                                      : 'danger'
+                              }
+                            />
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                            {counts.excessiveAbsenceCount} abs / {counts.lowGradeCount} low
+                          </span>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleInspectClass(c.classId, 'all')}
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            Inspect
+                          </Button>
                         </div>
                       </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-slate-500 font-mono tabular-nums">
-                          {c.excessiveAbsenceCount} abs / {c.lowPerformanceCount} low
-                        </span>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleInspectClass(c.classId)}
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                          Inspect
-                        </Button>
-                      </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 whitespace-nowrap">
+                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 dark:bg-slate-800/80 dark:text-slate-300 dark:border-slate-700 whitespace-nowrap">
                     <tr>
                       <th className="px-4 py-2.5 font-medium">Subject & Section</th>
-                      <th className="px-4 py-2.5 font-medium">Teacher</th>
+                      <th className="px-4 py-2.5 font-medium">Instructor</th>
                       <th className="px-4 py-2.5 font-medium text-right">Roster</th>
                       <th className="px-4 py-2.5 font-medium text-right">Mean Grade</th>
                       <th className="px-4 py-2.5 font-medium text-right">Pass Rate</th>
@@ -655,29 +685,31 @@ export function ProgramHeadView({
                       <th className="px-4 py-2.5 font-medium text-right">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {(analytics?.classes ?? []).length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="px-4 py-8 text-center text-slate-500">
+                        <td colSpan={8} className="px-4 py-8 text-center text-slate-500 dark:text-slate-400">
                           No scheduled classes in {myDept?.code} yet.
                         </td>
                       </tr>
                     ) : (
-                      (analytics?.classes ?? []).map((c) => (
-                        <tr key={c.classId} className="hover:bg-slate-50/70">
+                      (analytics?.classes ?? []).map((c) => {
+                        const counts = getClassFlaggedCounts(c);
+                        return (
+                        <tr key={c.classId} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/60">
                           <td className="px-4 py-2.5">
-                            <div className="font-medium text-slate-900">
+                            <div className="font-medium text-slate-900 dark:text-slate-100">
                               {c.subjectCode} - {c.sectionName}
                             </div>
-                            <div className="text-[11px] text-slate-500">
-                              {c.roomName} · {c.scheduleSlot}
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {c.roomName} - {c.scheduleSlot}
                             </div>
                           </td>
-                          <td className="px-4 py-2.5 text-slate-800">{c.teacherName}</td>
-                          <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-900">
+                          <td className="px-4 py-2.5 text-slate-800 dark:text-slate-200">{c.teacherName}</td>
+                          <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-900 dark:text-slate-100">
                             {c.enrolledCount}
                           </td>
-                          <td className="px-4 py-2.5 text-right font-mono tabular-nums font-semibold text-slate-900">
+                          <td className="px-4 py-2.5 text-right font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
                             {c.averageStanding !== null ? c.averageStanding.toFixed(2) : '-'}
                           </td>
                           <td className="px-4 py-2.5 text-right">
@@ -694,32 +726,45 @@ export function ProgramHeadView({
                               }
                             />
                           </td>
-                          <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-700">
+                          <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
                             {c.averageAttendanceRate !== null
                               ? `${c.averageAttendanceRate.toFixed(1)}%`
                               : '-'}
                           </td>
                           <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                            {c.atRiskTotalCount > 0 ? (
-                              <StatusTag tone="warning">
-                                {c.atRiskTotalCount} ({c.excessiveAbsenceCount} abs / {c.lowPerformanceCount} low)
-                              </StatusTag>
-                            ) : (
-                              <StatusTag tone="success">0 flagged</StatusTag>
-                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleInspectClass(
+                                  c.classId,
+                                  counts.flaggedCount > 0 ? 'flagged' : 'all'
+                                )
+                              }
+                              aria-label={`Inspect ${counts.flaggedCount > 0 ? 'flagged students' : 'class roster'} in ${c.subjectCode} - ${c.sectionName}`}
+                              className="cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-blue-700 dark:focus-visible:outline-sky-400 hover:brightness-95 dark:hover:brightness-110 transition"
+                            >
+                              {counts.flaggedCount > 0 ? (
+                                <StatusTag tone="warning">
+                                  {counts.flaggedCount} ({counts.excessiveAbsenceCount} abs / {counts.lowGradeCount} low)
+                                </StatusTag>
+                              ) : (
+                                <StatusTag tone="success">0 At Risk</StatusTag>
+                              )}
+                            </button>
                           </td>
                           <td className="px-4 py-2.5 text-right">
                             <button
                               type="button"
-                              onClick={() => handleInspectClass(c.classId)}
-                              className="inline-flex items-center gap-1 text-blue-900 hover:underline font-medium cursor-pointer"
+                              onClick={() => handleInspectClass(c.classId, 'all')}
+                              className="inline-flex items-center gap-1 text-blue-900 dark:text-sky-300 hover:underline font-medium cursor-pointer"
                             >
                               <Eye className="h-3.5 w-3.5" />
                               Inspect
                             </button>
                           </td>
                         </tr>
-                      ))
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
@@ -729,40 +774,40 @@ export function ProgramHeadView({
 
           {analytics && analytics.teacherLoad.length > 0 && (
             <Surface className="overflow-hidden">
-              <div className="border-b border-slate-200 px-4 sm:px-5 py-3.5">
-                <h2 className="text-sm font-semibold text-slate-900">
+              <div className="border-b border-slate-200 dark:border-slate-800 px-4 sm:px-5 py-3.5">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   Faculty Teaching Load & Compliance
                 </h2>
               </div>
               {isMobile ? (
-                <div className="divide-y divide-slate-200">
+                <div className="divide-y divide-slate-200 dark:divide-slate-800">
                   {analytics.teacherLoad.map((t) => (
                     <div key={t.teacherId} className="p-4 space-y-2.5 text-xs">
                       <div className="flex items-start justify-between gap-2">
-                        <div className="font-semibold text-slate-900">{t.teacherName}</div>
-                        <StatusTag tone={t.atRiskCount > 0 ? 'warning' : 'success'}>
-                          {t.atRiskCount} flagged
+                        <div className="font-semibold text-slate-900 dark:text-slate-100">{t.teacherName}</div>
+                        <StatusTag tone={t.flaggedCount > 0 ? 'warning' : 'success'}>
+                          {t.flaggedCount} flagged
                         </StatusTag>
                       </div>
-                      <div className="grid grid-cols-3 gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 font-mono tabular-nums">
+                      <div className="grid grid-cols-3 gap-2 rounded-lg border border-slate-200 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-800/70 p-2.5 font-mono tabular-nums">
                         <div>
-                          <div className="text-[10px] font-sans text-slate-500">Classes</div>
-                          <div className="font-semibold text-slate-900">{t.classCount}</div>
+                          <div className="text-[10px] font-sans text-slate-500 dark:text-slate-400">Classes</div>
+                          <div className="font-semibold text-slate-900 dark:text-slate-100">{t.classCount}</div>
                         </div>
                         <div>
-                          <div className="text-[10px] font-sans text-slate-500">Students</div>
-                          <div className="font-semibold text-slate-900">{t.totalStudents}</div>
+                          <div className="text-[10px] font-sans text-slate-500 dark:text-slate-400">Students</div>
+                          <div className="font-semibold text-slate-900 dark:text-slate-100">{t.totalStudents}</div>
                         </div>
                         <div>
-                          <div className="text-[10px] font-sans text-slate-500">Mean</div>
-                          <div className="font-semibold text-slate-900">
+                          <div className="text-[10px] font-sans text-slate-500 dark:text-slate-400">Mean</div>
+                          <div className="font-semibold text-slate-900 dark:text-slate-100">
                             {t.averageGrade !== null ? t.averageGrade.toFixed(2) : '-'}
                           </div>
                         </div>
                       </div>
                       <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-2">
-                          <span className="text-[11px] text-slate-500">Releases</span>
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400">Releases</span>
                           <MetricBar value={t.releaseCompletionRate} tone="info" />
                         </div>
                         <Button
@@ -782,9 +827,9 @@ export function ProgramHeadView({
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                    <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 dark:bg-slate-800/80 dark:text-slate-300 dark:border-slate-700">
                       <tr>
-                        <th className="px-4 py-2.5 font-medium">Teacher</th>
+                        <th className="px-4 py-2.5 font-medium">Instructor</th>
                         <th className="px-4 py-2.5 font-medium text-right">Classes</th>
                         <th className="px-4 py-2.5 font-medium text-right">Students</th>
                         <th className="px-4 py-2.5 font-medium text-right">Mean Grade</th>
@@ -793,26 +838,26 @@ export function ProgramHeadView({
                         <th className="px-4 py-2.5 font-medium text-right">Schedule</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                       {analytics.teacherLoad.map((t) => (
-                        <tr key={t.teacherId} className="hover:bg-slate-50/70">
-                          <td className="px-4 py-2.5 font-medium text-slate-900">
+                        <tr key={t.teacherId} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/60">
+                          <td className="px-4 py-2.5 font-medium text-slate-900 dark:text-slate-100">
                             {t.teacherName}
                           </td>
-                          <td className="px-4 py-2.5 text-right font-mono tabular-nums">
+                          <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
                             {t.classCount}
                           </td>
-                          <td className="px-4 py-2.5 text-right font-mono tabular-nums">
+                          <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
                             {t.totalStudents}
                           </td>
-                          <td className="px-4 py-2.5 text-right font-mono tabular-nums">
+                          <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
                             {t.averageGrade !== null ? t.averageGrade.toFixed(2) : '-'}
                           </td>
                           <td className="px-4 py-2.5 text-right">
                             <MetricBar value={t.releaseCompletionRate} tone="info" />
                           </td>
-                          <td className="px-4 py-2.5 text-right font-mono tabular-nums">
-                            {t.atRiskCount}
+                          <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                            {t.flaggedCount}
                           </td>
                           <td className="px-4 py-2.5 text-right">
                             <button
@@ -821,7 +866,7 @@ export function ProgramHeadView({
                                 setScheduleViewFilter(`teacher:${t.teacherId}`);
                                 onTabChange('assignments');
                               }}
-                              className="text-blue-900 hover:underline font-medium cursor-pointer"
+                              className="text-blue-900 dark:text-sky-300 hover:underline font-medium cursor-pointer"
                             >
                               View Schedule
                             </button>
@@ -843,7 +888,7 @@ export function ProgramHeadView({
             <div className="relative w-full sm:flex-1 sm:min-w-[220px] sm:max-w-sm">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
               <Input
-                placeholder={`Search ${activeTab} by name, email, or ID...`}
+                placeholder={`Search ${activeTab === 'teachers' ? 'instructors' : activeTab} by name, email, or ID...`}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-9"
@@ -883,7 +928,7 @@ export function ProgramHeadView({
                 className="flex-1 sm:flex-initial"
               >
                 <UserPlus className="h-3.5 w-3.5" />
-                Add {activeTab === 'teachers' ? 'Teacher' : 'Student'}
+                Add {activeTab === 'teachers' ? 'Instructor' : 'Student'}
               </Button>
             </div>
           </div>
@@ -894,7 +939,7 @@ export function ProgramHeadView({
                 <div className="space-y-3">
                   {visibleUsers.length === 0 ? (
                     <div className="rounded-lg border border-slate-200 px-4 py-6 text-center text-xs text-slate-500">
-                      No matching {activeTab} found.
+                      No matching {activeTab === 'teachers' ? 'instructors' : activeTab} found.
                     </div>
                   ) : (
                     visibleUsers.map((u) => (
@@ -1031,7 +1076,7 @@ export function ProgramHeadView({
                   <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                     <tr>
                       <th className="px-4 py-2.5 font-medium">
-                        {activeTab === 'teachers' ? 'Teacher ID' : 'Student ID'}
+                        {activeTab === 'teachers' ? 'Instructor ID' : 'Student ID'}
                       </th>
                       <th className="px-4 py-2.5 font-medium">Full Name</th>
                       {activeTab === 'students' && (
@@ -1271,10 +1316,10 @@ export function ProgramHeadView({
                       setDeptRubric([
                         {
                           id: 'rubric-qa',
-                          name: 'Q/A & Prof',
+                          name: 'Q/A & Activities',
                           category: 'qa',
                           weight: 30,
-                          description: 'Quizzes, assignments, activities, and professionalism',
+                          description: 'Quizzes, assignments, activities, and scored checklists',
                         },
                         {
                           id: 'rubric-att',
@@ -1735,7 +1780,7 @@ export function ProgramHeadView({
                 <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                   <tr>
                     <th className="px-4 py-2.5 font-medium">Class</th>
-                    <th className="px-4 py-2.5 font-medium">Teacher</th>
+                    <th className="px-4 py-2.5 font-medium">Instructor</th>
                     {GRADING_PERIODS.map((p) => (
                       <th key={p} className="px-3 py-2.5 font-medium text-center">
                         {p}
@@ -1789,6 +1834,15 @@ export function ProgramHeadView({
           terms={historyData?.terms ?? []}
           departments={historyData?.departments ?? departments}
           settings={historyData?.settings ?? settings}
+          currentUser={user}
+          onRecordUpdated={async () => {
+            const [histRes, auditRes] = await Promise.all([
+              api.getHistoryRecords(),
+              api.getAuditLogs(),
+            ]);
+            setHistoryData(histRes);
+            setAuditLogs(auditRes.auditLogs);
+          }}
           emptyMessage="No archived department class records match your search or term filters."
         />
       )}
@@ -1810,14 +1864,14 @@ export function ProgramHeadView({
         title={
           editingUser
             ? `Edit ${editingUser.fullName}`
-            : `Create ${userModalRole === 'teacher' ? 'Teacher' : 'Student'} Account`
+            : `Create ${userModalRole === 'teacher' ? 'Instructor' : 'Student'} Account`
         }
         description={`Scoped to ${myDept?.name ?? 'Department'}`}
       >
         <form onSubmit={handleSaveUser} className="space-y-4">
           <div>
             <Label htmlFor="ph-user-id">
-              {userModalRole === 'teacher' ? 'Teacher ID' : 'Student ID'}
+              {userModalRole === 'teacher' ? 'Instructor ID' : 'Student ID'}
             </Label>
             <Input
               id="ph-user-id"
@@ -1908,10 +1962,10 @@ export function ProgramHeadView({
           mode={bulkMode}
           title={
             bulkMode === 'teacher'
-              ? `Bulk Import Teachers (${myDept?.code})`
+              ? `Bulk Import Instructors (${myDept?.code})`
               : `Bulk Import Students (${myDept?.code})`
           }
-          subtitle={`Import ${bulkMode}s directly into ${myDept?.name} using Excel templates.`}
+          subtitle={`Import ${bulkMode === 'teacher' ? 'instructor' : bulkMode}s directly into ${myDept?.name} using Excel templates.`}
           defaultCourse={bulkMode === 'student' ? myDept?.code : undefined}
           onImport={handleBulkImport}
         />
@@ -1928,7 +1982,7 @@ export function ProgramHeadView({
         }
         description={
           inspectDetail
-            ? `Instructor: ${inspectDetail.teacher?.fullName} · ${inspectDetail.room?.name} · ${inspectDetail.classAssignment.scheduleSlot}`
+            ? `Instructor: ${inspectDetail.teacher?.fullName} - ${inspectDetail.room?.name} - ${inspectDetail.classAssignment.scheduleSlot}`
             : undefined
         }
         maxWidth="max-w-5xl"
@@ -1937,110 +1991,97 @@ export function ProgramHeadView({
           const sortedEnrollments = [...inspectDetail.enrollments].sort(
             (a, b) => a.masterlistNo - b.masterlistNo
           );
-          return isMobile ? (
-            <div className="space-y-2.5">
-              {sortedEnrollments.map((enr) => {
-                const stu = inspectDetail.students.find((s) => s.id === enr.studentId);
-                if (!stu) return null;
-                const stuInc = inspectDetail.incRecords.find((r) => r.studentId === stu.id);
-                const dropped = isEnrollmentDropped(enr, stuInc);
-                const summary = computeStudentRecordSummary({
-                  studentId: stu.id,
-                  grades: inspectDetail.grades,
-                  periodMaxScores: inspectDetail.classAssignment.periodMaxScores,
-                  componentWeights: inspectDetail.classAssignment.componentWeights,
-                  periodWeights: inspectDetail.classAssignment.periodWeights,
-                  passingGrade: inspectDetail.passingGrade,
-                  finalAdjustment: stuInc?.finalAdjustment ?? 0,
-                  incStatus: stuInc?.incStatus ?? 'INCOMPLETE',
-                });
-                return (
-                  <div
-                    key={stu.id}
-                    className="rounded-lg border border-slate-200 bg-slate-50/50 p-3 space-y-2 text-xs"
+          const inspectChecklistBuckets = buildClassChecklistBucketIndex(
+            inspectDetail.checklists ?? [],
+            inspectDetail.checklistEntries ?? []
+          );
+          const inspectAnalysis = analyzeClass({
+            classAssignment: inspectDetail.classAssignment,
+            department: inspectDetail.department ?? myDept,
+            subject: inspectDetail.subject,
+            section: inspectDetail.section,
+            room: inspectDetail.room,
+            teacher: inspectDetail.teacher,
+            enrollments: inspectDetail.enrollments,
+            students: inspectDetail.students,
+            grades: inspectDetail.grades,
+            incRecords: inspectDetail.incRecords,
+            checklists: inspectDetail.checklists,
+            checklistEntries: inspectDetail.checklistEntries,
+            sessions: inspectDetail.sessions,
+            attendanceRecords: inspectDetail.attendanceRecords,
+            passingGrade: inspectDetail.passingGrade,
+          });
+          const riskByStudentId = new Map(
+            inspectAnalysis.students.map((s) => [s.studentId, s])
+          );
+          const flaggedEnrollmentsCount = sortedEnrollments.filter((enr) => {
+            const r = riskByStudentId.get(enr.studentId);
+            return Boolean(r && isStudentFlagged(r));
+          }).length;
+          const displayedEnrollments =
+            inspectFilter === 'flagged'
+              ? sortedEnrollments.filter((enr) => {
+                  const r = riskByStudentId.get(enr.studentId);
+                  return Boolean(r && isStudentFlagged(r));
+                })
+              : sortedEnrollments;
+
+          return (
+            <div className="space-y-3" data-testid="program-head-inspect-body">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setInspectFilter('all')}
+                    className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                      inspectFilter === 'all'
+                        ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                    }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="font-semibold text-slate-900 truncate">{stu.fullName}</div>
-                        <span className="font-mono tabular-nums text-[11px] text-slate-500">
-                          #{enr.masterlistNo}
-                        </span>
-                      </div>
-                      <div className="text-right shrink-0 flex flex-col items-end gap-1">
-                        <div className="flex items-baseline gap-1">
-                          <span className="text-[10px] uppercase tracking-wide text-slate-500">
-                            {summary.isCompleteSemestral ? 'Sem Grade' : 'Avg'}
-                          </span>
-                          <span
-                            className={`font-mono tabular-nums text-sm font-bold ${
-                              summary.remarks === 'Failed' ? 'text-red-700' : 'text-slate-900'
-                            }`}
-                          >
-                            {summary.roundedAverage !== null ? summary.roundedAverage : '-'}
-                          </span>
-                          {summary.exactAverage !== null && (
-                            <span className="font-mono tabular-nums text-[10px] text-slate-500">
-                              ({summary.exactAverage.toFixed(2)})
-                            </span>
-                          )}
-                        </div>
-                        {dropped ? (
-                          <StatusTag tone="danger">Dropped</StatusTag>
-                        ) : summary.remarks ? (
-                          <StatusTag tone={summary.remarks === 'Passed' ? 'success' : 'danger'}>
-                            {summary.remarks}
-                          </StatusTag>
-                        ) : null}
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-5 gap-1.5 text-center">
-                      {GRADING_PERIODS.map((p) => {
-                        const comp = summary.periodGrades[p];
-                        const shortPeriod: Record<string, string> = {
-                          Prelim: 'Prelim',
-                          Premid: 'Premid',
-                          Midterm: 'Mid',
-                          Prefinal: 'Prefin',
-                          Final: 'Final',
-                        };
-                        return (
-                          <div key={p} className="rounded border border-slate-200 bg-white px-1 py-1">
-                            <div className="text-[10px] text-slate-500">{shortPeriod[p] ?? p}</div>
-                            <div className="font-mono tabular-nums font-semibold text-slate-900">
-                              {comp ? comp.grade : '-'}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="overflow-x-auto rounded-lg border border-slate-200">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 whitespace-nowrap">
-                  <tr>
-                    <th className="px-3 py-2 font-medium">#</th>
-                    <th className="px-3 py-2 font-medium">Student Name</th>
-                    {GRADING_PERIODS.map((p) => (
-                      <th key={p} className="px-3 py-2 font-medium text-right">
-                        {p}
-                      </th>
-                    ))}
-                    <th className="px-3 py-2 font-semibold text-right text-slate-900 bg-slate-100/70">
-                      Sem Grade
-                    </th>
-                    <th className="px-3 py-2 font-medium text-center">Remarks</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {sortedEnrollments.map((enr) => {
+                    All Students ({sortedEnrollments.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInspectFilter('flagged')}
+                    className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                      inspectFilter === 'flagged'
+                        ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                    }`}
+                  >
+                    Flagged Only ({flaggedEnrollmentsCount})
+                  </button>
+                </div>
+                <div className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                  Passing Grade ≥ {inspectDetail.passingGrade}
+                </div>
+              </div>
+
+              {displayedEnrollments.length === 0 ? (
+                <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/60 px-4 py-8 text-center text-xs text-slate-600 dark:text-slate-300">
+                  {inspectFilter === 'flagged'
+                    ? 'No flagged students in this class.'
+                    : 'No students enrolled in this class yet.'}
+                </div>
+              ) : isMobile ? (
+                <div className="space-y-2.5">
+                  {displayedEnrollments.map((enr) => {
                     const stu = inspectDetail.students.find((s) => s.id === enr.studentId);
                     if (!stu) return null;
                     const stuInc = inspectDetail.incRecords.find((r) => r.studentId === stu.id);
                     const dropped = isEnrollmentDropped(enr, stuInc);
+                    const risk = riskByStudentId.get(stu.id);
+                    const isFlagged = Boolean(risk && isStudentFlagged(risk));
+                    const cardAccent =
+                      isFlagged && risk
+                        ? risk.riskLevel === 'critical'
+                          ? 'border-l-4 border-l-red-500 bg-red-50/35 dark:bg-red-950/35'
+                          : risk.riskLevel === 'warning'
+                            ? 'border-l-4 border-l-amber-400 bg-amber-50/30 dark:bg-amber-950/30'
+                            : 'border-l-4 border-l-sky-400 bg-sky-50/25 dark:bg-sky-950/25'
+                        : 'bg-slate-50/50 dark:bg-slate-800/50';
                     const summary = computeStudentRecordSummary({
                       studentId: stu.id,
                       grades: inspectDetail.grades,
@@ -2050,60 +2091,207 @@ export function ProgramHeadView({
                       passingGrade: inspectDetail.passingGrade,
                       finalAdjustment: stuInc?.finalAdjustment ?? 0,
                       incStatus: stuInc?.incStatus ?? 'INCOMPLETE',
+                      checklistBuckets: inspectChecklistBuckets.getStudentBuckets(stu.id),
                     });
                     return (
-                      <tr key={stu.id} className="hover:bg-slate-50/70">
-                        <td className="px-3 py-2 font-mono tabular-nums text-slate-500">
-                          {enr.masterlistNo}
-                        </td>
-                        <td className="px-3 py-2 font-medium text-slate-900">
-                          {stu.fullName}
-                        </td>
-                        {GRADING_PERIODS.map((p) => {
-                          const comp = summary.periodGrades[p];
-                          return (
-                            <td
-                              key={p}
-                              className="px-3 py-2 text-right font-mono tabular-nums text-slate-800"
-                            >
-                              {comp ? comp.grade : '-'}
-                            </td>
-                          );
-                        })}
-                        <td
-                          className={`px-3 py-2 text-right font-mono tabular-nums font-bold bg-slate-50/80 whitespace-nowrap ${
-                            summary.remarks === 'Failed' ? 'text-red-700' : 'text-slate-900'
-                          }`}
-                        >
-                          {summary.roundedAverage !== null ? (
-                            <div className="inline-flex items-baseline gap-1">
-                              <span>{summary.roundedAverage}</span>
+                      <div
+                        key={stu.id}
+                        data-flagged={isFlagged ? 'true' : 'false'}
+                        className={`rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2 text-xs ${cardAccent}`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 space-y-1">
+                            <div className="font-semibold text-slate-900 dark:text-slate-100 break-words">
+                              <span className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400 mr-1.5">
+                                #{enr.masterlistNo}
+                              </span>
+                              {stu.fullName}
+                            </div>
+                            {isFlagged && risk && (
+                              <FlaggedBadge
+                                riskLevel={risk.riskLevel}
+                                reasons={risk.reasons}
+                                studentName={stu.fullName}
+                                showReasonsInline
+                              />
+                            )}
+                          </div>
+                          <div className="text-right shrink-0 flex flex-col items-end gap-1">
+                            <div className="flex items-baseline gap-1">
+                              <span className="text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                                {summary.isCompleteSemestral ? 'Sem Grade' : 'Avg'}
+                              </span>
+                              <span
+                                className={`font-mono tabular-nums text-sm font-bold ${
+                                  summary.remarks === 'Failed'
+                                    ? 'text-red-700 dark:text-red-300'
+                                    : 'text-slate-900 dark:text-slate-100'
+                                }`}
+                              >
+                                {summary.roundedAverage !== null ? summary.roundedAverage : '-'}
+                              </span>
                               {summary.exactAverage !== null && (
-                                <span className="text-[10px] font-normal text-slate-500">
+                                <span className="font-mono tabular-nums text-[10px] text-slate-500 dark:text-slate-400">
                                   ({summary.exactAverage.toFixed(2)})
                                 </span>
                               )}
                             </div>
-                          ) : (
-                            '-'
-                          )}
-                        </td>
-                        <td className="px-3 py-2 text-center">
-                          {dropped ? (
-                            <StatusTag tone="danger">Dropped</StatusTag>
-                          ) : summary.remarks ? (
-                            <StatusTag tone={summary.remarks === 'Passed' ? 'success' : 'danger'}>
-                              {summary.remarks}
-                            </StatusTag>
-                          ) : (
-                            <span className="text-slate-400">-</span>
-                          )}
-                        </td>
-                      </tr>
+                            {dropped ? (
+                              <StatusTag tone="danger">Dropped</StatusTag>
+                            ) : summary.remarks ? (
+                              <StatusTag tone={summary.remarks === 'Passed' ? 'success' : 'danger'}>
+                                {summary.remarks}
+                              </StatusTag>
+                            ) : null}
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-5 gap-1.5 text-center">
+                          {GRADING_PERIODS.map((p) => {
+                            const comp = summary.periodGrades[p];
+                            const shortPeriod: Record<string, string> = {
+                              Prelim: 'Prelim',
+                              Premid: 'Premid',
+                              Midterm: 'Mid',
+                              Prefinal: 'Prefin',
+                              Final: 'Final',
+                            };
+                            return (
+                              <div
+                                key={p}
+                                className="rounded border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900 px-1 py-1"
+                              >
+                                <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                                  {shortPeriod[p] ?? p}
+                                </div>
+                                <div className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
+                                  {comp ? comp.grade : '-'}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
                     );
                   })}
-                </tbody>
-              </table>
+                </div>
+              ) : (
+                <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 dark:bg-slate-800/80 dark:text-slate-300 dark:border-slate-700 whitespace-nowrap">
+                      <tr>
+                        <th className="px-3 py-2 font-medium">#</th>
+                        <th className="px-3 py-2 font-medium min-w-[240px]">Student Name</th>
+                        {GRADING_PERIODS.map((p) => (
+                          <th key={p} className="px-3 py-2 font-medium text-right">
+                            {p}
+                          </th>
+                        ))}
+                        <th className="px-3 py-2 font-semibold text-right text-slate-900 dark:text-slate-100 bg-slate-100/70 dark:bg-slate-800">
+                          Sem Grade
+                        </th>
+                        <th className="px-3 py-2 font-medium text-center">Remarks</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {displayedEnrollments.map((enr) => {
+                        const stu = inspectDetail.students.find((s) => s.id === enr.studentId);
+                        if (!stu) return null;
+                        const stuInc = inspectDetail.incRecords.find((r) => r.studentId === stu.id);
+                        const dropped = isEnrollmentDropped(enr, stuInc);
+                        const risk = riskByStudentId.get(stu.id);
+                        const isFlagged = Boolean(risk && isStudentFlagged(risk));
+                        const rowAccent =
+                          isFlagged && risk
+                            ? risk.riskLevel === 'critical'
+                              ? 'border-l-4 border-l-red-500 bg-red-50/40 hover:bg-red-50/70 dark:bg-red-950/35 dark:hover:bg-red-950/50'
+                              : risk.riskLevel === 'warning'
+                                ? 'border-l-4 border-l-amber-400 bg-amber-50/35 hover:bg-amber-50/65 dark:bg-amber-950/30 dark:hover:bg-amber-950/45'
+                                : 'border-l-4 border-l-sky-400 bg-sky-50/30 hover:bg-sky-50/60 dark:bg-sky-950/25 dark:hover:bg-sky-950/40'
+                            : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/60';
+                        const summary = computeStudentRecordSummary({
+                          studentId: stu.id,
+                          grades: inspectDetail.grades,
+                          periodMaxScores: inspectDetail.classAssignment.periodMaxScores,
+                          componentWeights: inspectDetail.classAssignment.componentWeights,
+                          periodWeights: inspectDetail.classAssignment.periodWeights,
+                          passingGrade: inspectDetail.passingGrade,
+                          finalAdjustment: stuInc?.finalAdjustment ?? 0,
+                          incStatus: stuInc?.incStatus ?? 'INCOMPLETE',
+                          checklistBuckets: inspectChecklistBuckets.getStudentBuckets(stu.id),
+                        });
+                        return (
+                          <tr
+                            key={stu.id}
+                            data-flagged={isFlagged ? 'true' : 'false'}
+                            className={rowAccent}
+                          >
+                            <td className="px-3 py-2 font-mono tabular-nums text-slate-500 dark:text-slate-400 align-top">
+                              {enr.masterlistNo}
+                            </td>
+                            <td className="px-3 py-2 font-medium text-slate-900 dark:text-slate-100 align-top">
+                              <div className="space-y-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span>{stu.fullName}</span>
+                                  {isFlagged && risk && (
+                                    <FlaggedBadge
+                                      riskLevel={risk.riskLevel}
+                                      reasons={risk.reasons}
+                                      studentName={stu.fullName}
+                                      showReasonsInline
+                                    />
+                                  )}
+                                </div>
+                              </div>
+                            </td>
+                            {GRADING_PERIODS.map((p) => {
+                              const comp = summary.periodGrades[p];
+                              return (
+                                <td
+                                  key={p}
+                                  className="px-3 py-2 text-right font-mono tabular-nums text-slate-800 dark:text-slate-200 align-top"
+                                >
+                                  {comp ? comp.grade : '-'}
+                                </td>
+                              );
+                            })}
+                            <td
+                              className={`px-3 py-2 text-right font-mono tabular-nums font-bold bg-slate-50/80 dark:bg-slate-800/60 whitespace-nowrap align-top ${
+                                summary.remarks === 'Failed'
+                                  ? 'text-red-700 dark:text-red-300'
+                                  : 'text-slate-900 dark:text-slate-100'
+                              }`}
+                            >
+                              {summary.roundedAverage !== null ? (
+                                <div className="inline-flex items-baseline gap-1">
+                                  <span>{summary.roundedAverage}</span>
+                                  {summary.exactAverage !== null && (
+                                    <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                                      ({summary.exactAverage.toFixed(2)})
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
+                                '-'
+                              )}
+                            </td>
+                            <td className="px-3 py-2 text-center align-top">
+                              {dropped ? (
+                                <StatusTag tone="danger">Dropped</StatusTag>
+                              ) : summary.remarks ? (
+                                <StatusTag tone={summary.remarks === 'Passed' ? 'success' : 'danger'}>
+                                  {summary.remarks}
+                                </StatusTag>
+                              ) : (
+                                <span className="text-slate-400 dark:text-slate-500">-</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           );
         })()}

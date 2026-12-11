@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   areAllPeriodPermitsChecked,
+  buildClassChecklistBucketIndex,
   clampChecklistPoints,
   computeClassStudentSemestralRemarks,
   computeLegacyPermitFlag,
@@ -378,4 +379,161 @@ test('reconcileIncAndGradeIntegrity backfills missing IncRecords, removes orphan
   });
   assert.equal(second.changed, false);
 });
+
+test('buildClassChecklistBucketIndex aggregates scored checklists by period and ignores checkoff-only items', () => {
+  const checklists: ClassChecklist[] = [
+    {
+      id: 'chk-all',
+      classId: 'c1',
+      title: 'Course Manual',
+      description: '',
+      period: 'All',
+      hasPoints: true,
+      maxPoints: 10,
+      createdAt: '',
+      updatedAt: '',
+    },
+    {
+      id: 'chk-prelim',
+      classId: 'c1',
+      title: 'Prelim Portfolio',
+      description: '',
+      period: 'Prelim',
+      hasPoints: true,
+      maxPoints: 20,
+      createdAt: '',
+      updatedAt: '',
+    },
+    {
+      id: 'chk-checkoff',
+      classId: 'c1',
+      title: 'Syllabus Signed',
+      description: '',
+      period: 'Prelim',
+      hasPoints: false,
+      maxPoints: 15,
+      createdAt: '',
+      updatedAt: '',
+    },
+  ];
+  const entries: ClassChecklistEntry[] = [
+    { checklistId: 'chk-all', studentId: 's1', checked: true, points: 10, note: '', updatedAt: '' },
+    { checklistId: 'chk-prelim', studentId: 's1', checked: true, points: 25, note: 'Clamped', updatedAt: '' },
+    { checklistId: 'chk-checkoff', studentId: 's1', checked: true, points: 15, note: '', updatedAt: '' },
+  ];
+
+  const index = buildClassChecklistBucketIndex(checklists, entries);
+  assert.equal(index.maxPointsByPeriod.Prelim, 30);
+  assert.equal(index.maxPointsByPeriod.Midterm, 10);
+  assert.equal(index.checklistCountByPeriod.Prelim, 2);
+  assert.equal(index.checklistCountByPeriod.Midterm, 1);
+
+  const prelimS1 = index.getBucket('Prelim', 's1');
+  assert.deepEqual(prelimS1, { points: 30, maxPoints: 30, checklistCount: 2 });
+
+  const midtermS1 = index.getBucket('Midterm', 's1');
+  assert.deepEqual(midtermS1, { points: 10, maxPoints: 10, checklistCount: 1 });
+
+  const prelimS2 = index.getBucket('Prelim', 's2');
+  assert.deepEqual(prelimS2, { points: 0, maxPoints: 30, checklistCount: 2 });
+});
+
+test('computeClassStudentSemestralRemarks factors scored checklists into the 30% bucket', () => {
+  const periodMaxScores = {
+    Prelim: { ...DEFAULT_PERIOD_MAX },
+    Premid: { ...DEFAULT_PERIOD_MAX },
+    Midterm: { ...DEFAULT_PERIOD_MAX },
+    Prefinal: { ...DEFAULT_PERIOD_MAX },
+    Final: { ...DEFAULT_PERIOD_MAX },
+  } as Record<(typeof GRADING_PERIODS)[number], PeriodMaxConfig>;
+
+  const cls = {
+    componentWeights: DEFAULT_COMPONENT_WEIGHTS,
+    periodWeights: DEFAULT_PERIOD_WEIGHTS,
+    periodMaxScores,
+  };
+
+  // Without scored checklist points: qa 20/50 (64), att 15/18 (90), exam 32/50 (78.4) => exactFinal ~76.4? Let's use borderline failing scores:
+  // qa 0/50 (40 -> 12), att 18/18 (100 -> 20), exam 35/50 (82 -> 41) => total 73.0 (Failed)
+  const borderlineGrades: StudentPeriodGrade[] = GRADING_PERIODS.map((period) => ({
+    id: `g-${period}`,
+    classId: 'c1',
+    studentId: 's1',
+    period,
+    qaScore: 0,
+    profScore: 0,
+    attScore: 3,
+    attitudeScore: 15,
+    examScore: 35,
+    adjustment: 0,
+    updatedAt: '',
+  }));
+
+  assert.equal(
+    computeClassStudentSemestralRemarks({
+      classAssignment: cls,
+      studentId: 's1',
+      grades: borderlineGrades,
+      passingGrade: 75,
+    }),
+    'Failed'
+  );
+
+  // Checkoff-only checklist must not affect grade remarks
+  const checkoffOnly: ClassChecklist[] = [
+    {
+      id: 'chk-off',
+      classId: 'c1',
+      title: 'Checkoff Only',
+      description: '',
+      period: 'All',
+      hasPoints: false,
+      maxPoints: 0,
+      createdAt: '',
+      updatedAt: '',
+    },
+  ];
+  assert.equal(
+    computeClassStudentSemestralRemarks({
+      classAssignment: cls,
+      studentId: 's1',
+      grades: borderlineGrades,
+      checklists: checkoffOnly,
+      checklistEntries: [
+        { checklistId: 'chk-off', studentId: 's1', checked: true, points: 50, note: '', updatedAt: '' },
+      ],
+      passingGrade: 75,
+    }),
+    'Failed'
+  );
+
+  // Scored checklist (All periods, max 50, awarded 50) raises qa from 0/50 to 50/100 (70 -> 21) => total 82 (Passed)
+  const scoredChecklist: ClassChecklist[] = [
+    {
+      id: 'chk-scored',
+      classId: 'c1',
+      title: 'Term Project',
+      description: '',
+      period: 'All',
+      hasPoints: true,
+      maxPoints: 50,
+      createdAt: '',
+      updatedAt: '',
+    },
+  ];
+  assert.equal(
+    computeClassStudentSemestralRemarks({
+      classAssignment: cls,
+      studentId: 's1',
+      grades: borderlineGrades,
+      checklists: scoredChecklist,
+      checklistEntries: [
+        { checklistId: 'chk-scored', studentId: 's1', checked: true, points: 50, note: '', updatedAt: '' },
+      ],
+      passingGrade: 75,
+    }),
+    'Passed'
+  );
+});
+
 

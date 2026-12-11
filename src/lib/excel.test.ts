@@ -121,3 +121,36 @@ test('parseUserBulkExcelBuffer validates Course and Year for student imports', (
   assert.match(parsed.errors[0].error ?? '', /Missing Course/);
   assert.match(parsed.errors[1].error ?? '', /Missing or invalid Year/);
 });
+
+test('parseUserBulkExcelBuffer accepts Instructor ID and legacy Teacher ID columns and reports Missing Instructor ID', () => {
+  const wb = XLSX.utils.book_new();
+  const sheet = XLSX.utils.aoa_to_sheet([
+    ['Instructor ID', 'Full Name', 'Email'],
+    ['TCH-2026-101', 'Ramos, Elena V.', 'elena.ramos@veritas.edu'],
+    ['', 'Missing Id', 'missing@veritas.edu'],
+  ]);
+  XLSX.utils.book_append_sheet(wb, sheet, 'Instructors');
+  const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+
+  const parsed = parseUserBulkExcelBuffer(buf, 'teacher');
+  assert.equal(parsed.valid.length, 1);
+  assert.equal(parsed.valid[0].identifier, 'TCH-2026-101');
+  assert.equal(parsed.errors.length, 1);
+  assert.match(parsed.errors[0].error ?? '', /Missing Instructor ID/);
+
+  const legacyWb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(
+    legacyWb,
+    XLSX.utils.aoa_to_sheet([
+      ['Teacher ID', 'Full Name', 'Email'],
+      ['TCH-2026-102', 'Bautista, Marco D.', 'marco.bautista@veritas.edu'],
+    ]),
+    'Instructors'
+  );
+  const legacyBuf = XLSX.write(legacyWb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+  const legacyParsed = parseUserBulkExcelBuffer(legacyBuf, 'teacher');
+  assert.equal(legacyParsed.errors.length, 0);
+  assert.equal(legacyParsed.valid.length, 1);
+  assert.equal(legacyParsed.valid[0].identifier, 'TCH-2026-102');
+});
+

@@ -115,8 +115,24 @@ function ensureDepartmentWeights(db: AcademicDatabase): boolean {
     if (!dept.componentLabels) {
       dept.componentLabels = resolved.componentLabels;
       changed = true;
+    } else if (dept.componentLabels.qa === 'Q/A & Prof') {
+      dept.componentLabels = {
+        ...dept.componentLabels,
+        qa: resolved.componentLabels.qa,
+      };
+      changed = true;
     }
     if (!Array.isArray(dept.gradingRubric) || dept.gradingRubric.length === 0) {
+      dept.gradingRubric = resolved.gradingRubric;
+      changed = true;
+    } else if (
+      dept.gradingRubric.some(
+        (item) =>
+          item.name.trim() === 'Q/A & Prof' ||
+          item.description?.trim() ===
+            'Quizzes, assignments, activities, and professionalism'
+      )
+    ) {
       dept.gradingRubric = resolved.gradingRubric;
       changed = true;
     }

@@ -580,13 +580,18 @@ export const api = {
       attitudeScore: number;
       examScore: number;
       adjustment: number;
-    }>
+    }>,
+    complianceNote?: string
   ) =>
     request<{ grades: StudentPeriodGrade[] }>(
       `/api/classes/${encodeURIComponent(classId)}/grades`,
       {
         method: 'PUT',
-        body: JSON.stringify({ period, updates }),
+        body: JSON.stringify({
+          period,
+          updates,
+          ...(complianceNote ? { complianceNote } : {}),
+        }),
       }
     ),
 
@@ -605,16 +610,37 @@ export const api = {
       studentId: string;
       permit?: boolean;
       permits?: PeriodPermits;
-      incStatus: IncStatus;
+      incStatus?: IncStatus;
       completionStatus: boolean;
       dateComplied: string;
       finalAdjustment: number;
+      complianceNote?: string;
     }
   ) =>
     request<{ incRecords: IncRecord[] }>(
       `/api/classes/${encodeURIComponent(classId)}/inc`,
       {
         method: 'PUT',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  patchIncStudent: (
+    classId: string,
+    studentId: string,
+    payload: {
+      permits?: PeriodPermits;
+      incStatus?: IncStatus;
+      completionStatus?: boolean;
+      dateComplied?: string;
+      finalAdjustment?: number;
+      complianceNote?: string;
+    }
+  ) =>
+    request<{ incRecords: IncRecord[] }>(
+      `/api/classes/${encodeURIComponent(classId)}/inc/${encodeURIComponent(studentId)}`,
+      {
+        method: 'PATCH',
         body: JSON.stringify(payload),
       }
     ),
@@ -685,13 +711,17 @@ export const api = {
       checked: boolean;
       points?: number;
       note?: string;
-    }>
+    }>,
+    complianceNote?: string
   ) =>
     request<{ checklistEntries: ClassChecklistEntry[] }>(
       `/api/classes/${encodeURIComponent(classId)}/checklists/${encodeURIComponent(checklistId)}/entries`,
       {
         method: 'PUT',
-        body: JSON.stringify({ entries }),
+        body: JSON.stringify({
+          entries,
+          ...(complianceNote ? { complianceNote } : {}),
+        }),
       }
     ),
 

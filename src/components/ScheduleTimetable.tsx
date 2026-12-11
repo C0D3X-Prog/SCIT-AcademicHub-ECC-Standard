@@ -259,7 +259,7 @@ export function ScheduleTimetable({
         semester,
         academicYear,
         departmentCode,
-        secondaryColumnLabel: selectedRoomId ? 'TEACHER' : 'ROOM',
+        secondaryColumnLabel: selectedRoomId ? 'INSTRUCTOR' : 'ROOM',
         entries,
         grid,
         scheduledCount: filteredClasses.length,
@@ -573,8 +573,8 @@ export function ScheduleTimetable({
                 onChange={(e) => onSelectScheduleView(e.target.value)}
                 className="h-9 w-full sm:w-auto sm:min-w-[220px] text-xs"
               >
-                <optgroup label="Teacher Schedules">
-                  <option value="teacher:all">All Department Teachers ({classes.length})</option>
+                <optgroup label="Instructor Schedules">
+                  <option value="teacher:all">All Department Instructors ({classes.length})</option>
                   {teachers.map((teacher) => {
                     const count = classes.filter((c) => c.teacherId === teacher.id).length;
                     return (
@@ -702,7 +702,7 @@ export function ScheduleTimetable({
                 <div className="text-amber-900 dark:text-amber-200">
                   Room: <span className="font-semibold">{previewRequest.room?.name}</span> · Slot:{' '}
                   <span className="font-mono font-semibold">{previewRequest.scheduleSlot}</span> ·
-                  Teacher:{' '}
+                  Instructor:{' '}
                   <span className="font-semibold">
                     {previewRequest.teacher?.fullName ?? 'Instructor'}
                   </span>
@@ -766,7 +766,7 @@ export function ScheduleTimetable({
                     )}
                     {selectedTeacher && (
                       <span className="text-blue-900 dark:text-blue-200">
-                        · Teacher: <span className="font-semibold">{selectedTeacher.fullName}</span>
+                        · Instructor: <span className="font-semibold">{selectedTeacher.fullName}</span>
                       </span>
                     )}
                   </div>
@@ -977,7 +977,7 @@ export function ScheduleTimetable({
                             {day}
                           </th>
                           <th className="box-border border border-slate-300 px-1 py-2 text-center text-[10px] font-bold tracking-wide uppercase text-slate-700 overflow-hidden dark:border-slate-700 dark:text-sky-200">
-                            {selectedRoomId ? 'TEACHER' : 'ROOM'}
+                            {selectedRoomId ? 'INSTRUCTOR' : 'ROOM'}
                           </th>
                         </React.Fragment>
                       ));

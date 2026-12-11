@@ -468,5 +468,123 @@ test('computeStudentRecordSummary computes full 5-period semestral grade and par
   assert.equal(emptySummary.remarks, null);
 });
 
+test('DEFAULT_COMPONENT_LABELS uses Q/A & Activities and resolveDepartmentWeights migrates legacy Q/A & Prof', () => {
+  assert.equal(DEFAULT_COMPONENT_LABELS.qa, 'Q/A & Activities');
+
+  const migratedFromLabels = resolveDepartmentWeights(
+    {
+      componentWeights: DEFAULT_COMPONENT_WEIGHTS,
+      periodWeights: DEFAULT_PERIOD_WEIGHTS,
+      componentLabels: {
+        qa: 'Q/A & Prof',
+        attendance: 'Attendance & Attitude',
+        exam: 'Examination',
+      },
+    },
+    null
+  );
+  assert.equal(migratedFromLabels.componentLabels.qa, 'Q/A & Activities');
+
+  const migratedFromRubric = resolveDepartmentWeights(
+    {
+      gradingRubric: [
+        {
+          id: 'r-qa',
+          name: 'Q/A & Prof',
+          category: 'qa',
+          weight: 30,
+          description: 'Quizzes, assignments, activities, and professionalism',
+        },
+        { id: 'r-att', name: 'Attendance', category: 'attendance', weight: 20 },
+        { id: 'r-exam', name: 'Exam', category: 'exam', weight: 50 },
+      ],
+    },
+    null
+  );
+  assert.equal(migratedFromRubric.componentLabels.qa, 'Q/A & Activities');
+  assert.equal(migratedFromRubric.gradingRubric[0].name, 'Q/A & Activities');
+  assert.equal(
+    migratedFromRubric.gradingRubric[0].description,
+    'Quizzes, assignments, activities, and scored checklists'
+  );
+});
+
+test('computePeriodGrade excludes legacy profScore/profMax and integrates scored checklist buckets', () => {
+  const baseline = computePeriodGrade(
+    {
+      qaScore: 30,
+      profScore: 0,
+      attScore: 3,
+      attitudeScore: 15,
+      examScore: 40,
+      adjustment: 0,
+    },
+    { qaMax: 50, profMax: 0, attMax: 3, attitudeMax: 15, examMax: 50 },
+    DEFAULT_COMPONENT_WEIGHTS,
+    75
+  );
+
+  // Legacy non-zero profScore/profMax must be ignored so old backup records do not skew totals
+  const withLegacyProf = computePeriodGrade(
+    {
+      qaScore: 30,
+      profScore: 18,
+      attScore: 3,
+      attitudeScore: 15,
+      examScore: 40,
+      adjustment: 0,
+    },
+    { qaMax: 50, profMax: 20, attMax: 3, attitudeMax: 15, examMax: 50 },
+    DEFAULT_COMPONENT_WEIGHTS,
+    75
+  );
+  assert.deepEqual(withLegacyProf, baseline);
+
+  // Scored checklist (+20 / 20) rolls into qaRaw=50 and qaMax=70 -> equiv=82.86
+  const withChecklist = computePeriodGrade(
+    {
+      qaScore: 30,
+      profScore: 0,
+      attScore: 3,
+      attitudeScore: 15,
+      examScore: 40,
+      adjustment: 0,
+    },
+    { qaMax: 50, profMax: 0, attMax: 3, attitudeMax: 15, examMax: 50 },
+    DEFAULT_COMPONENT_WEIGHTS,
+    75,
+    false,
+    { points: 20, maxPoints: 20 }
+  );
+  assert.equal(withChecklist.qaRaw, 50);
+  assert.equal(withChecklist.qaMax, 70);
+  assert.equal(withChecklist.qaEquivalent, 82.86);
+  assert.equal(withChecklist.qaWeighted, 24.86);
+  assert.ok(withChecklist.exactFinal > baseline.exactFinal);
+
+  const periodMaxScores = {
+    Prelim: { qaMax: 50, profMax: 0, attMax: 3, attitudeMax: 15, examMax: 50 },
+    Premid: { qaMax: 50, profMax: 0, attMax: 3, attitudeMax: 15, examMax: 50 },
+    Midterm: { qaMax: 50, profMax: 0, attMax: 3, attitudeMax: 15, examMax: 50 },
+    Prefinal: { qaMax: 50, profMax: 0, attMax: 3, attitudeMax: 15, examMax: 50 },
+    Final: { qaMax: 50, profMax: 0, attMax: 3, attitudeMax: 15, examMax: 50 },
+  };
+  const summaryWithChecklistOnlyPeriod = computeStudentRecordSummary({
+    studentId: 'stu-chk',
+    grades: [],
+    periodMaxScores,
+    componentWeights: DEFAULT_COMPONENT_WEIGHTS,
+    periodWeights: DEFAULT_PERIOD_WEIGHTS,
+    passingGrade: 75,
+    checklistBuckets: {
+      Prelim: { points: 20, maxPoints: 20 },
+    },
+  });
+  assert.equal(summaryWithChecklistOnlyPeriod.recordedPeriodsCount, 1);
+  assert.equal(summaryWithChecklistOnlyPeriod.periodGrades.Prelim?.qaRaw, 20);
+  assert.equal(summaryWithChecklistOnlyPeriod.periodGrades.Prelim?.qaMax, 70);
+});
+
+
 
 

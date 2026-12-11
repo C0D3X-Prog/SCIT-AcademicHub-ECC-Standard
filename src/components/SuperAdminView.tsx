@@ -20,6 +20,7 @@ import { validateWeightsSum } from '../lib/grading';
 import { HistoryRecordsPayload } from '../lib/history';
 import { useDebouncedValue } from '../lib/useDebouncedValue';
 import { useIsMobile } from '../lib/useMediaQuery';
+import { formatRoleLabel } from '../lib/utils';
 import {
   AuditLog,
   Department,
@@ -654,16 +655,16 @@ export function SuperAdminView({
               <div className="text-xs text-slate-500">At-Risk Flagged Enrollments</div>
               <div
                 className={`mt-2 text-2xl font-bold font-mono tabular-nums ${
-                  (analytics?.summary.atRiskTotalCount ?? 0) > 0
+                  (analytics?.summary.flaggedTotalCount ?? 0) > 0
                     ? 'text-red-700'
                     : 'text-emerald-700'
                 }`}
               >
-                {analytics?.summary.atRiskTotalCount ?? 0}
+                {analytics?.summary.flaggedTotalCount ?? 0}
               </div>
               <div className="mt-1 text-xs text-slate-500 font-mono tabular-nums">
                 {analytics?.summary.excessiveAbsenceCount ?? 0} excessive absences ·{' '}
-                {analytics?.summary.lowPerformanceCount ?? 0} low standing
+                {analytics?.summary.lowGradeTotalCount ?? 0} low/borderline standing
               </div>
             </Surface>
             <Surface className="p-4 sm:p-5">
@@ -725,15 +726,15 @@ export function SuperAdminView({
                         <div className="font-mono font-semibold text-slate-900">{d.code}</div>
                         <div className="text-[11px] text-slate-600">{d.name}</div>
                       </div>
-                      {d.atRiskCount > 0 ? (
-                        <StatusTag tone="warning">{d.atRiskCount} flagged</StatusTag>
+                      {d.flaggedCount > 0 ? (
+                        <StatusTag tone="warning">{d.flaggedCount} flagged</StatusTag>
                       ) : (
                         <StatusTag tone="success">0 flagged</StatusTag>
                       )}
                     </div>
                     <div className="grid grid-cols-3 gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 font-mono tabular-nums">
                       <div>
-                        <div className="text-[10px] font-sans text-slate-500">Tch / Stu</div>
+                        <div className="text-[10px] font-sans text-slate-500">Instr / Stu</div>
                         <div className="font-semibold text-slate-900">
                           {d.teacherCount} / {d.studentCount}
                         </div>
@@ -783,7 +784,7 @@ export function SuperAdminView({
                     <tr>
                       <th className="px-4 py-2.5 font-medium">Code</th>
                       <th className="px-4 py-2.5 font-medium">Department</th>
-                      <th className="px-4 py-2.5 font-medium text-right">Teachers</th>
+                      <th className="px-4 py-2.5 font-medium text-right">Instructors</th>
                       <th className="px-4 py-2.5 font-medium text-right">Students</th>
                       <th className="px-4 py-2.5 font-medium text-right">Classes</th>
                       <th className="px-4 py-2.5 font-medium text-right">Mean Grade</th>
@@ -835,8 +836,8 @@ export function SuperAdminView({
                           {d.releaseCompletionRate.toFixed(0)}%
                         </td>
                         <td className="px-4 py-2.5 text-right">
-                          {d.atRiskCount > 0 ? (
-                            <StatusTag tone="warning">{d.atRiskCount} flagged</StatusTag>
+                          {d.flaggedCount > 0 ? (
+                            <StatusTag tone="warning">{d.flaggedCount} flagged</StatusTag>
                           ) : (
                             <StatusTag tone="success">0 flagged</StatusTag>
                           )}
@@ -1028,7 +1029,7 @@ export function SuperAdminView({
                 <option value="all">All Roles</option>
                 <option value="super_admin">Super Admin</option>
                 <option value="program_head">Program Head</option>
-                <option value="teacher">Teacher</option>
+                <option value="teacher">Instructor</option>
                 <option value="student">Student</option>
               </Select>
             </div>
@@ -1075,7 +1076,7 @@ export function SuperAdminView({
                     </StatusTag>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <StatusTag tone="info">{u.role.replace('_', ' ')}</StatusTag>
+                    <StatusTag tone="info">{formatRoleLabel(u.role)}</StatusTag>
                     <span className="font-mono text-[11px] text-slate-700">
                       {u.departmentId ? deptById.get(u.departmentId)?.code ?? '-' : 'All'}
                       {u.role === 'student' ? ` · Year ${u.yearLevel ?? 1}` : ''}
@@ -1122,7 +1123,7 @@ export function SuperAdminView({
                         <div className="text-[11px] text-slate-500">{u.email}</div>
                       </td>
                       <td className="px-4 py-2.5">
-                        <StatusTag tone="info">{u.role.replace('_', ' ')}</StatusTag>
+                        <StatusTag tone="info">{formatRoleLabel(u.role)}</StatusTag>
                       </td>
                       <td className="px-4 py-2.5 font-mono text-slate-700">
                         {u.departmentId ? deptById.get(u.departmentId)?.code ?? '-' : 'All'}
@@ -1201,7 +1202,7 @@ export function SuperAdminView({
                       <th className="px-4 py-2.5 font-medium">Subject</th>
                       <th className="px-4 py-2.5 font-medium">Section</th>
                       <th className="px-4 py-2.5 font-medium">Room & Schedule</th>
-                      <th className="px-4 py-2.5 font-medium">Teacher</th>
+                      <th className="px-4 py-2.5 font-medium">Instructor</th>
                       <th className="px-4 py-2.5 font-medium text-right">Students</th>
                     </tr>
                   </thead>
@@ -1574,6 +1575,15 @@ export function SuperAdminView({
           terms={historyData?.terms ?? []}
           departments={historyData?.departments ?? departments}
           settings={historyData?.settings ?? settingsDraft}
+          currentUser={user}
+          onRecordUpdated={async () => {
+            const [histRes, auditRes] = await Promise.all([
+              api.getHistoryRecords(),
+              api.getAuditLogs(),
+            ]);
+            setHistoryData(histRes);
+            setAuditLogs(auditRes.auditLogs);
+          }}
           showDepartmentFilter
           emptyMessage="No past institutional class records match the selected school year, semester, or search query."
         />
@@ -1605,7 +1615,7 @@ export function SuperAdminView({
                 onChange={(e) => setAcctRole(e.target.value as UserRole)}
               >
                 <option value="program_head">Program Head (Admin)</option>
-                <option value="teacher">Teacher</option>
+                <option value="teacher">Instructor</option>
                 <option value="student">Student</option>
                 <option value="super_admin">Super Admin</option>
               </Select>

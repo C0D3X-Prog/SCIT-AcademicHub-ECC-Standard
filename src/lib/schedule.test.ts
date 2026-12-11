@@ -4,14 +4,19 @@ import {
   buildTimetableGrid,
   buildTimeSlotRows,
   computeTimetableSelection,
+  filterAndRankInstructors,
   filterAndRankRooms,
   filterAndRankSections,
+  findExactInstructorMatch,
   findExactRoomMatch,
   findExactSectionMatch,
+  formatInstructorLabel,
   formatRoomLabel,
   formatScheduleSlot,
   formatSectionLabel,
   getContrastTextHex,
+  getInstructorDepartmentInfo,
+  getInstructorInlineCompletion,
   getRoomInlineCompletion,
   getScheduleColor,
   getSectionInlineCompletion,
@@ -390,5 +395,83 @@ test('buildTimetableGrid renders pending approval schedule blocks alongside appr
   assert.equal(pendingBlock.requestingDeptCode, 'BSIT');
   assert.equal(pendingBlock.rowSpan, 4);
 });
+
+test('instructor combobox helpers format department labels cleanly, fall back for unassigned/unmapped depts, and filter by name or department', () => {
+  const sampleDepts = [
+    { id: 'dept-it', code: 'BSIT', name: 'Bachelor of Science in Information Technology' },
+    { id: 'dept-crim', code: 'BSCRIM', name: 'Bachelor of Science in Criminology' },
+  ];
+  const sampleInstructors = [
+    { id: 't1', fullName: 'Prof. Adrian Ramos', departmentId: 'dept-it', identifier: 'TCH-01' },
+    { id: 't2', fullName: 'Prof. Lorna Santos', departmentId: 'dept-crim', identifier: 'TCH-02' },
+    { id: 't3', fullName: 'Prof. Elena Cruz', departmentId: null, identifier: 'TCH-03' },
+    { id: 't4', fullName: 'Prof. Marco Diaz', departmentId: 'dept-missing', identifier: 'TCH-04' },
+  ];
+
+  // Mapped department formatting uses standard hyphen
+  assert.equal(formatInstructorLabel(sampleInstructors[0], sampleDepts), 'Prof. Adrian Ramos - BSIT');
+  assert.equal(formatInstructorLabel(sampleInstructors[1], sampleDepts), 'Prof. Lorna Santos - BSCRIM');
+
+  // Null or unmapped departmentId falls back cleanly without null/undefined
+  assert.equal(
+    formatInstructorLabel(sampleInstructors[2], sampleDepts),
+    'Prof. Elena Cruz - Unassigned Dept'
+  );
+  assert.equal(
+    formatInstructorLabel(sampleInstructors[3], sampleDepts),
+    'Prof. Marco Diaz - Unassigned Dept'
+  );
+  assert.deepEqual(getInstructorDepartmentInfo(sampleInstructors[2], sampleDepts), {
+    code: 'Unassigned Dept',
+    name: null,
+    isAssigned: false,
+  });
+
+  // Empty query returns all instructors sorted alphabetically
+  assert.deepEqual(
+    filterAndRankInstructors(sampleInstructors, sampleDepts, '').map((i) => i.id),
+    ['t1', 't3', 't2', 't4']
+  );
+
+  // Filter by instructor name
+  assert.deepEqual(
+    filterAndRankInstructors(sampleInstructors, sampleDepts, 'Adrian').map((i) => i.id),
+    ['t1']
+  );
+
+  // Filter by department code
+  assert.deepEqual(
+    filterAndRankInstructors(sampleInstructors, sampleDepts, 'bscrim').map((i) => i.id),
+    ['t2']
+  );
+
+  // Filter by full department name
+  assert.deepEqual(
+    filterAndRankInstructors(sampleInstructors, sampleDepts, 'Information Technology').map(
+      (i) => i.id
+    ),
+    ['t1']
+  );
+
+  // Exact match resolves canonical formatted label or unique full name
+  assert.equal(
+    findExactInstructorMatch(sampleInstructors, sampleDepts, 'Prof. Adrian Ramos - BSIT')?.id,
+    't1'
+  );
+  assert.equal(
+    findExactInstructorMatch(sampleInstructors, sampleDepts, 'Prof. Elena Cruz')?.id,
+    't3'
+  );
+  assert.equal(findExactInstructorMatch(sampleInstructors, sampleDepts, 'Prof.'), null);
+
+  // Inline completion matches name prefix and completes full label
+  const completion = getInstructorInlineCompletion(sampleInstructors, sampleDepts, 'Prof. Ad');
+  assert.ok(completion);
+  assert.equal(completion.instructor.id, 't1');
+  assert.equal(completion.completedText, 'Prof. Adrian Ramos - BSIT');
+  assert.equal(completion.selectionStart, 8);
+  assert.equal(completion.selectionEnd, 'Prof. Adrian Ramos - BSIT'.length);
+});
+
 
 

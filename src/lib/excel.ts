@@ -19,7 +19,7 @@ import {
   Subject,
   UserAccount,
 } from '../types/academic';
-import { resolveIncPermits } from './checklist';
+import { buildClassChecklistBucketIndex, resolveIncPermits } from './checklist';
 import {
   computePeriodGrade,
   computeSemestralGrade,
@@ -54,11 +54,16 @@ export function buildClassRecordWorkbook(ctx: ClassRecordExportContext): XLSX.Wo
   );
 
   const computedByStudent: Record<string, Record<GradingPeriod, ComputedPeriodGrade>> = {};
+  const checklistBucketIndex = buildClassChecklistBucketIndex(
+    ctx.checklists ?? [],
+    ctx.checklistEntries ?? []
+  );
 
   for (const period of GRADING_PERIODS) {
     const maxCfg = ctx.assignment.periodMaxScores[period];
     const weights = ctx.assignment.componentWeights;
-    const qaMaxSum = round2(maxCfg.qaMax + maxCfg.profMax);
+    const checklistMax = checklistBucketIndex.maxPointsByPeriod[period] ?? 0;
+    const qaMaxSum = round2(maxCfg.qaMax + checklistMax);
     const attMaxSum = round2(maxCfg.attMax + maxCfg.attitudeMax);
 
     const rows: unknown[][] = [
@@ -72,7 +77,7 @@ export function buildClassRecordWorkbook(ctx: ClassRecordExportContext): XLSX.Wo
         '',
         `${period} Grade`,
         '',
-        'Quiz, Assignments & Professionalism',
+        'Quizzes, Activities & Checklists',
         '',
         '',
         '',
@@ -97,7 +102,7 @@ export function buildClassRecordWorkbook(ctx: ClassRecordExportContext): XLSX.Wo
         'Masterlist #',
         'Student Name',
         'Q/A',
-        'Prof',
+        'Checklist',
         'Total',
         'Equivalent',
         `${weights.qa}%`,
@@ -121,7 +126,7 @@ export function buildClassRecordWorkbook(ctx: ClassRecordExportContext): XLSX.Wo
         '',
         `${ctx.section.name} - ${ctx.subject.code}`,
         maxCfg.qaMax,
-        maxCfg.profMax,
+        checklistMax,
         qaMaxSum,
         100,
         weights.qa,
@@ -151,11 +156,14 @@ export function buildClassRecordWorkbook(ctx: ClassRecordExportContext): XLSX.Wo
         examScore: 0,
         adjustment: 0,
       };
+      const checklistBucket = checklistBucketIndex.getBucket(period, student.id);
       const computed = computePeriodGrade(
         input,
         maxCfg,
         weights,
-        ctx.passingGrade
+        ctx.passingGrade,
+        false,
+        checklistBucket
       );
       if (!computedByStudent[student.id]) {
         computedByStudent[student.id] = {} as Record<GradingPeriod, ComputedPeriodGrade>;
@@ -167,7 +175,7 @@ export function buildClassRecordWorkbook(ctx: ClassRecordExportContext): XLSX.Wo
         enrollment.masterlistNo,
         student.fullName,
         input.qaScore,
-        input.profScore,
+        checklistBucket.points,
         computed.qaRaw,
         computed.qaEquivalent,
         computed.qaWeighted,
@@ -487,7 +495,11 @@ export function parseUserBulkExcelBuffer(
 
     const identifier =
       mode === 'teacher'
-        ? normalized['teacherid'] || normalized['id'] || normalized['identifier'] || ''
+        ? normalized['instructorid'] ||
+          normalized['teacherid'] ||
+          normalized['id'] ||
+          normalized['identifier'] ||
+          ''
         : normalized['studentid'] ||
           normalized['studentno'] ||
           normalized['id'] ||
@@ -496,6 +508,7 @@ export function parseUserBulkExcelBuffer(
     const fullName =
       normalized['fullname'] ||
       normalized['studentname'] ||
+      normalized['instructorname'] ||
       normalized['teachername'] ||
       normalized['name'] ||
       '';
@@ -527,7 +540,7 @@ export function parseUserBulkExcelBuffer(
 
     const rowErrors: string[] = [];
     if (!identifier) {
-      rowErrors.push(mode === 'teacher' ? 'Missing Teacher ID' : 'Missing Student ID');
+      rowErrors.push(mode === 'teacher' ? 'Missing Instructor ID' : 'Missing Student ID');
     } else if (seenIds.has(identifier.toLowerCase())) {
       rowErrors.push(`Duplicate ID "${identifier}" in spreadsheet`);
     }
@@ -608,11 +621,11 @@ export function downloadBulkTemplate(
   let filename: string;
   if (mode === 'teacher') {
     rows = [
-      ['Teacher ID', 'Full Name', 'Email'],
+      ['Instructor ID', 'Full Name', 'Email'],
       ['TCH-2026-101', 'Ramos, Elena V.', 'elena.ramos@veritas.edu'],
       ['TCH-2026-102', 'Bautista, Marco D.', 'marco.bautista@veritas.edu'],
     ];
-    filename = 'Teachers_Import_Template.xlsx';
+    filename = 'Instructors_Import_Template.xlsx';
   } else if (mode === 'student') {
     rows = buildStudentImportTemplateAoA(options?.defaultCourse);
     filename = 'Students_Import_Template.xlsx';

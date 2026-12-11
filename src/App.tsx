@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { GraduationCap, LogOut, Settings2, Sun, Moon } from 'lucide-react';
 import { api, LoginResponse, setAuthToken } from './lib/api';
+import { formatRoleLabel } from './lib/utils';
 import { Department, DisplayPreferences, SystemSettings, UserAccount } from './types/academic';
 import { LoginView } from './components/LoginView';
 import { ProgramHeadTab, ProgramHeadView } from './components/ProgramHeadView';
@@ -108,7 +109,7 @@ export default function App() {
       : user.role === 'program_head'
         ? [
             { label: 'Overview', active: headTab === 'overview', onClick: () => { setHeadTab('overview'); scrollToTopOnNav(); } },
-            { label: 'Teachers', active: headTab === 'teachers', onClick: () => { setHeadTab('teachers'); scrollToTopOnNav(); } },
+            { label: 'Instructors', active: headTab === 'teachers', onClick: () => { setHeadTab('teachers'); scrollToTopOnNav(); } },
             { label: 'Students', active: headTab === 'students', onClick: () => { setHeadTab('students'); scrollToTopOnNav(); } },
             { label: 'Schedules', active: headTab === 'assignments', onClick: () => { setHeadTab('assignments'); scrollToTopOnNav(); } },
             { label: 'Weights', active: headTab === 'weights', onClick: () => { setHeadTab('weights'); scrollToTopOnNav(); } },
@@ -132,14 +133,7 @@ export default function App() {
               { label: 'Attendance', active: studentTab === 'attendance', onClick: () => { setStudentTab('attendance'); scrollToTopOnNav(); } },
             ];
 
-  const roleDisplay =
-    user.role === 'super_admin'
-      ? 'Super Admin'
-      : user.role === 'program_head'
-        ? 'Program Head'
-        : user.role === 'teacher'
-          ? 'Teacher'
-          : 'Student';
+  const roleDisplay = formatRoleLabel(user.role);
 
   const deptName = user.departmentId
     ? departments.find((d) => d.id === user.departmentId)?.code ?? ''

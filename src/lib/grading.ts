@@ -27,7 +27,7 @@ export const DEFAULT_COMPONENT_WEIGHTS: ComponentWeights = {
 };
 
 export const DEFAULT_COMPONENT_LABELS: ComponentLabels = {
-  qa: 'Q/A & Prof',
+  qa: 'Q/A & Activities',
   attendance: 'Attendance',
   exam: 'Exam',
 };
@@ -35,10 +35,10 @@ export const DEFAULT_COMPONENT_LABELS: ComponentLabels = {
 export const DEFAULT_GRADING_RUBRIC: GradingRubricItem[] = [
   {
     id: 'rubric-qa',
-    name: 'Q/A & Prof',
+    name: 'Q/A & Activities',
     category: 'qa',
     weight: 30,
-    description: 'Quizzes, assignments, activities, and professionalism',
+    description: 'Quizzes, assignments, activities, and scored checklists',
   },
   {
     id: 'rubric-att',
@@ -89,15 +89,27 @@ export function computeEquivalent(rawTotal: number, maxTotal: number): number {
   return round2(ratio * 60 + 40);
 }
 
+export interface ChecklistBucketContribution {
+  points: number;
+  maxPoints: number;
+}
+
 export function computePeriodGrade(
   input: PeriodGradeInput,
   maxConfig: PeriodMaxConfig,
   weights: ComponentWeights = DEFAULT_COMPONENT_WEIGHTS,
   passingGrade = 75,
-  _isIncomplete = false
+  _isIncomplete = false,
+  checklistBucket?: ChecklistBucketContribution
 ): ComputedPeriodGrade {
-  const qaRaw = round2(Math.max(0, input.qaScore) + Math.max(0, input.profScore));
-  const qaMax = round2(Math.max(0, maxConfig.qaMax) + Math.max(0, maxConfig.profMax));
+  const checklistPoints = checklistBucket
+    ? Math.max(0, Number(checklistBucket.points) || 0)
+    : 0;
+  const checklistMax = checklistBucket
+    ? Math.max(0, Number(checklistBucket.maxPoints) || 0)
+    : 0;
+  const qaRaw = round2(Math.max(0, input.qaScore) + checklistPoints);
+  const qaMax = round2(Math.max(0, maxConfig.qaMax) + checklistMax);
   const qaEquivalent = computeEquivalent(qaRaw, qaMax);
   const qaWeighted = round2(qaEquivalent * (weights.qa / 100));
 
@@ -357,7 +369,7 @@ export function buildRubricFromComponentPolicy(
       name: componentLabels.qa.trim() || DEFAULT_COMPONENT_LABELS.qa,
       category: 'qa',
       weight: componentWeights.qa,
-      description: 'Quizzes, assignments, activities, and professionalism',
+      description: 'Quizzes, assignments, activities, and scored checklists',
     },
     {
       id: 'rubric-att',
@@ -402,13 +414,25 @@ export function resolveDepartmentWeights(
   };
 
   if (Array.isArray(department?.gradingRubric) && department.gradingRubric.length > 0) {
-    const gradingRubric = department.gradingRubric.map((item, idx) => ({
-      id: item.id || `rubric-${idx + 1}`,
-      name: item.name.trim() || `Component ${idx + 1}`,
-      category: item.category,
-      weight: Number(item.weight) || 0,
-      description: item.description?.trim() ?? '',
-    }));
+    const gradingRubric = department.gradingRubric.map((item, idx) => {
+      const trimmedName = item.name.trim();
+      const normalizedName =
+        trimmedName === 'Q/A & Prof'
+          ? DEFAULT_COMPONENT_LABELS.qa
+          : trimmedName || `Component ${idx + 1}`;
+      const rawDesc = item.description?.trim() ?? '';
+      const normalizedDesc =
+        rawDesc === 'Quizzes, assignments, activities, and professionalism'
+          ? 'Quizzes, assignments, activities, and scored checklists'
+          : rawDesc;
+      return {
+        id: item.id || `rubric-${idx + 1}`,
+        name: normalizedName,
+        category: item.category,
+        weight: Number(item.weight) || 0,
+        description: normalizedDesc,
+      };
+    });
     const derived = deriveComponentPolicyFromRubric(gradingRubric);
     return {
       componentWeights: derived.componentWeights,
@@ -429,8 +453,12 @@ export function resolveDepartmentWeights(
     attendance: cwSource.attendance,
     exam: cwSource.exam,
   };
+  const rawQaLabel = labelSource?.qa?.trim() ?? '';
   const componentLabels: ComponentLabels = {
-    qa: labelSource?.qa?.trim() || DEFAULT_COMPONENT_LABELS.qa,
+    qa:
+      rawQaLabel && rawQaLabel !== 'Q/A & Prof'
+        ? rawQaLabel
+        : DEFAULT_COMPONENT_LABELS.qa,
     attendance: labelSource?.attendance?.trim() || DEFAULT_COMPONENT_LABELS.attendance,
     exam: labelSource?.exam?.trim() || DEFAULT_COMPONENT_LABELS.exam,
   };
@@ -477,6 +505,7 @@ export function computeStudentRecordSummary(params: {
   passingGrade: number;
   finalAdjustment?: number;
   incStatus?: IncStatus;
+  checklistBuckets?: Partial<Record<GradingPeriod, ChecklistBucketContribution>>;
 }): StudentRecordSummary {
   const {
     studentId,
@@ -487,6 +516,7 @@ export function computeStudentRecordSummary(params: {
     passingGrade,
     finalAdjustment = 0,
     incStatus = 'INCOMPLETE',
+    checklistBuckets,
   } = params;
 
   const periodGrades: Partial<Record<GradingPeriod, ComputedPeriodGrade>> = {};
@@ -494,12 +524,24 @@ export function computeStudentRecordSummary(params: {
 
   for (const period of GRADING_PERIODS) {
     const row = grades.find((g) => g.studentId === studentId && g.period === period);
-    if (!row) continue;
+    const bucket = checklistBuckets?.[period];
+    const hasChecklistMax = Boolean(bucket && bucket.maxPoints > 0);
+    if (!row && !hasChecklistMax) continue;
+    const input: PeriodGradeInput = row ?? {
+      qaScore: 0,
+      profScore: 0,
+      attScore: 0,
+      attitudeScore: 0,
+      examScore: 0,
+      adjustment: 0,
+    };
     periodGrades[period] = computePeriodGrade(
-      row,
+      input,
       periodMaxScores[period],
       componentWeights,
-      passingGrade
+      passingGrade,
+      false,
+      bucket
     );
     recordedPeriodsCount++;
   }
@@ -557,4 +599,107 @@ export function computeStudentRecordSummary(params: {
     remarks,
   };
 }
+
+export interface StudentSemestralStanding {
+  evaluatedPeriods: GradingPeriod[];
+  periodGrades: Partial<Record<GradingPeriod, ComputedPeriodGrade>>;
+  exactStanding: number | null;
+  roundedStanding: number | null;
+  remarks: GradeRemarks | null;
+  isPassing: boolean;
+}
+
+export function computeStudentSemestralStanding(params: {
+  studentId: string;
+  grades: ReadonlyArray<PeriodGradeInput & { studentId: string; period: GradingPeriod }>;
+  evaluatedPeriods: readonly GradingPeriod[];
+  periodMaxScores: Record<GradingPeriod, PeriodMaxConfig>;
+  componentWeights: ComponentWeights;
+  periodWeights: PeriodWeights;
+  passingGrade: number;
+  finalAdjustment?: number;
+  incStatus?: IncStatus;
+  checklistBuckets?: Partial<Record<GradingPeriod, ChecklistBucketContribution>>;
+}): StudentSemestralStanding {
+  const {
+    studentId,
+    grades,
+    evaluatedPeriods,
+    periodMaxScores,
+    componentWeights,
+    periodWeights,
+    passingGrade,
+    finalAdjustment = 0,
+    incStatus = 'INCOMPLETE',
+    checklistBuckets,
+  } = params;
+
+  const gradeByPeriod = new Map<GradingPeriod, PeriodGradeInput>();
+  for (const g of grades) {
+    if (g.studentId === studentId) {
+      gradeByPeriod.set(g.period, g);
+    }
+  }
+
+  const periodGrades: Partial<Record<GradingPeriod, ComputedPeriodGrade>> = {};
+  let weightedSum = 0;
+  let weightTotal = 0;
+
+  for (const period of evaluatedPeriods) {
+    const input = gradeByPeriod.get(period) ?? {
+      qaScore: 0,
+      profScore: 0,
+      attScore: 0,
+      attitudeScore: 0,
+      examScore: 0,
+      adjustment: 0,
+    };
+    const comp = computePeriodGrade(
+      input,
+      periodMaxScores[period],
+      componentWeights,
+      passingGrade,
+      false,
+      checklistBuckets?.[period]
+    );
+    periodGrades[period] = comp;
+    const w = periodWeights[period] ?? 20;
+    weightedSum += comp.exactFinal * w;
+    weightTotal += w;
+  }
+
+  if (evaluatedPeriods.length === 0 || weightTotal <= 0) {
+    return {
+      evaluatedPeriods: [...evaluatedPeriods],
+      periodGrades,
+      exactStanding: null,
+      roundedStanding: null,
+      remarks: null,
+      isPassing: false,
+    };
+  }
+
+  const exactStanding = round2(weightedSum / weightTotal + (finalAdjustment || 0));
+  const roundedStanding = Math.round(exactStanding);
+  const remarks: GradeRemarks =
+    incStatus === 'DROPPED' || incStatus === 'FAILED'
+      ? 'Failed'
+      : exactStanding >= passingGrade
+        ? 'Passed'
+        : 'Failed';
+  const isPassing =
+    incStatus !== 'DROPPED' &&
+    incStatus !== 'FAILED' &&
+    exactStanding >= passingGrade;
+
+  return {
+    evaluatedPeriods: [...evaluatedPeriods],
+    periodGrades,
+    exactStanding,
+    roundedStanding,
+    remarks,
+    isPassing,
+  };
+}
+
 

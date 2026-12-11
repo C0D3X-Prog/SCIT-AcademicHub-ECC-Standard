@@ -255,7 +255,7 @@ export function BulkImportModal({
                     <tr>
                       <th className="px-3 py-2 font-medium">Row</th>
                       <th className="px-3 py-2 font-medium">
-                        {mode === 'teacher' ? 'Teacher ID' : 'Student ID'}
+                        {mode === 'teacher' ? 'Instructor ID' : 'Student ID'}
                       </th>
                       <th className="px-3 py-2 font-medium">Full Name</th>
                       {mode !== 'roster' && <th className="px-3 py-2 font-medium">Email</th>}

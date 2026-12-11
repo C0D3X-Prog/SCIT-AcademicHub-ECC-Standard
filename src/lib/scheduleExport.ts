@@ -13,7 +13,7 @@ export interface ScheduleExportContext {
   semester: string;
   academicYear: string;
   departmentCode?: string;
-  secondaryColumnLabel: 'ROOM' | 'TEACHER';
+  secondaryColumnLabel: 'ROOM' | 'INSTRUCTOR' | 'TEACHER';
   entries: TimetableEntryInput[];
   grid: TimetableGridModel;
   scheduledCount: number;
@@ -125,7 +125,7 @@ export function buildScheduleCsvContent(ctx: ScheduleExportContext): string {
         if (startingBlock) {
           line.push(formatBlockLabelForCsv(startingBlock, false));
           const secondaryVal =
-            ctx.secondaryColumnLabel === 'TEACHER'
+            ctx.secondaryColumnLabel === 'INSTRUCTOR' || ctx.secondaryColumnLabel === 'TEACHER'
               ? startingBlock.teacherName
               : startingBlock.roomName;
           line.push(
@@ -148,7 +148,7 @@ export function buildScheduleCsvContent(ctx: ScheduleExportContext): string {
         if (activeSpan && activeSpan.remaining > 0 && ctx.grid.spannedAt[cellKey]) {
           line.push(formatBlockLabelForCsv(activeSpan.block, true));
           const secondaryVal =
-            ctx.secondaryColumnLabel === 'TEACHER'
+            ctx.secondaryColumnLabel === 'INSTRUCTOR' || ctx.secondaryColumnLabel === 'TEACHER'
               ? activeSpan.block.teacherName
               : activeSpan.block.roomName;
           line.push(secondaryVal);
@@ -445,9 +445,11 @@ export function buildSchedulePdfDocument(ctx: ScheduleExportContext): jsPDF {
           textY += lineHeight;
         });
 
-        // Text inside ROOM / TEACHER block
+        // Text inside ROOM / INSTRUCTOR block
         const secondaryText =
-          ctx.secondaryColumnLabel === 'TEACHER' ? block.teacherName : block.roomName;
+          ctx.secondaryColumnLabel === 'INSTRUCTOR' || ctx.secondaryColumnLabel === 'TEACHER'
+            ? block.teacherName
+            : block.roomName;
         const secLines = fitLinesInBox(
           doc,
           [

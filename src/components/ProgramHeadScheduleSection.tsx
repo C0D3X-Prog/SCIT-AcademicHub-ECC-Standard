@@ -17,13 +17,18 @@ import {
   ALL_SCHEDULE_DAYS,
   buildTimeOptions,
   DAY_SHORT_LABEL,
+  filterAndRankInstructors,
   filterAndRankRooms,
   filterAndRankSections,
+  findExactInstructorMatch,
   findExactRoomMatch,
   findExactSectionMatch,
+  formatInstructorLabel,
   formatRoomLabel,
   formatScheduleSlot,
   formatSectionLabel,
+  getInstructorDepartmentInfo,
+  getInstructorInlineCompletion,
   getRoomInlineCompletion,
   getScheduleColor,
   getSectionInlineCompletion,
@@ -784,6 +789,314 @@ function SearchableRoomCombobox({
     </div>
   );
 }
+
+function SearchableInstructorCombobox({
+  id,
+  label,
+  instructors,
+  departments,
+  currentDepartmentId,
+  value,
+  onChange,
+  editableCaretSuggest = true,
+}: {
+  id: string;
+  label: string;
+  instructors: UserAccount[];
+  departments: Department[];
+  currentDepartmentId?: string | null;
+  value: string;
+  onChange: (teacherId: string) => void;
+  editableCaretSuggest?: boolean;
+}) {
+  const getOptionLabel = (instructor: UserAccount) =>
+    formatInstructorLabel(instructor, departments);
+  const selected = instructors.find((instructor) => instructor.id === value);
+  const [query, setQuery] = useState(selected ? getOptionLabel(selected) : '');
+  const [filterQuery, setFilterQuery] = useState(selected ? getOptionLabel(selected) : '');
+  const [open, setOpen] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState(0);
+
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const pendingSelectionRef = useRef<{ start: number; end: number } | null>(null);
+  const skipInlineRef = useRef(false);
+  const internalChangeRef = useRef(false);
+
+  const filteredInstructors = useMemo(
+    () => filterAndRankInstructors(instructors, departments, filterQuery),
+    [instructors, departments, filterQuery]
+  );
+
+  useEffect(() => {
+    if (internalChangeRef.current) {
+      internalChangeRef.current = false;
+      return;
+    }
+    if (selected) {
+      const nextLabel = getOptionLabel(selected);
+      setQuery(nextLabel);
+      setFilterQuery(nextLabel);
+    } else if (value === '') {
+      setQuery('');
+      setFilterQuery('');
+    }
+  }, [value, instructors, departments]);
+
+  useLayoutEffect(() => {
+    if (!editableCaretSuggest || !pendingSelectionRef.current || !inputRef.current) return;
+    const { start, end } = pendingSelectionRef.current;
+    pendingSelectionRef.current = null;
+    if (document.activeElement === inputRef.current) {
+      inputRef.current.setSelectionRange(start, end);
+    }
+  }, [query, filterQuery, editableCaretSuggest]);
+
+  const emitChange = (teacherId: string) => {
+    internalChangeRef.current = true;
+    onChange(teacherId);
+  };
+
+  const selectInstructor = (instructor: UserAccount) => {
+    const labelText = getOptionLabel(instructor);
+    pendingSelectionRef.current = null;
+    setQuery(labelText);
+    setFilterQuery(labelText);
+    emitChange(instructor.id);
+    setOpen(false);
+  };
+
+  const clearInstructor = () => {
+    pendingSelectionRef.current = null;
+    setQuery('');
+    setFilterQuery('');
+    setHighlightedIndex(0);
+    emitChange('');
+    setOpen(true);
+    inputRef.current?.focus();
+  };
+
+  return (
+    <div className="relative">
+      <Label htmlFor={id}>{label}</Label>
+      <input
+        ref={inputRef}
+        id={id}
+        type="text"
+        role="combobox"
+        aria-autocomplete="both"
+        aria-expanded={open}
+        aria-controls={`${id}-options`}
+        aria-activedescendant={
+          open && filteredInstructors[highlightedIndex]
+            ? `${id}-option-${filteredInstructors[highlightedIndex].id}`
+            : undefined
+        }
+        autoComplete="off"
+        placeholder="Type instructor name or department..."
+        value={query}
+        className={`h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-800/15 disabled:bg-slate-100 disabled:text-slate-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-50 dark:placeholder:text-slate-400 dark:focus:border-sky-400 dark:focus:ring-sky-400/20 ${
+          query ? 'pr-14' : 'pr-9'
+        }`}
+        onFocus={() => {
+          setFilterQuery(value ? '' : query);
+          setHighlightedIndex(0);
+          setOpen(true);
+        }}
+        onBlur={() => {
+          setOpen(false);
+          const exact = findExactInstructorMatch(instructors, departments, query);
+          if (exact) {
+            const nextLabel = getOptionLabel(exact);
+            setQuery(nextLabel);
+            setFilterQuery(nextLabel);
+            if (exact.id !== value) emitChange(exact.id);
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Backspace' || event.key === 'Delete') {
+            skipInlineRef.current = true;
+            return;
+          }
+          skipInlineRef.current = false;
+
+          if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            if (!open) {
+              setOpen(true);
+              setHighlightedIndex(0);
+            } else if (filteredInstructors.length > 0) {
+              setHighlightedIndex((prev) => (prev + 1) % filteredInstructors.length);
+            }
+            return;
+          }
+          if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            if (!open) {
+              setOpen(true);
+              setHighlightedIndex(Math.max(0, filteredInstructors.length - 1));
+            } else if (filteredInstructors.length > 0) {
+              setHighlightedIndex((prev) =>
+                prev <= 0 ? filteredInstructors.length - 1 : prev - 1
+              );
+            }
+            return;
+          }
+          if (event.key === 'Escape') {
+            setOpen(false);
+            return;
+          }
+          if (event.key === 'Enter' && open && filteredInstructors.length > 0) {
+            event.preventDefault();
+            const chosen = filteredInstructors[highlightedIndex] ?? filteredInstructors[0];
+            if (chosen) selectInstructor(chosen);
+          }
+        }}
+        onChange={(event) => {
+          const typed = event.target.value;
+          const nativeEvent = event.nativeEvent as InputEvent | undefined;
+          const isDeleting =
+            skipInlineRef.current ||
+            Boolean(nativeEvent?.inputType && nativeEvent.inputType.startsWith('delete'));
+          skipInlineRef.current = false;
+
+          const caretAtEnd =
+            event.target.selectionStart !== null &&
+            event.target.selectionStart === typed.length &&
+            event.target.selectionEnd === typed.length;
+
+          setFilterQuery(typed);
+          setHighlightedIndex(0);
+          setOpen(true);
+
+          if (!typed.trim()) {
+            pendingSelectionRef.current = null;
+            setQuery(typed);
+            emitChange('');
+            return;
+          }
+
+          if (editableCaretSuggest && !isDeleting && caretAtEnd) {
+            const completion = getInstructorInlineCompletion(instructors, departments, typed);
+            if (completion) {
+              pendingSelectionRef.current = {
+                start: completion.selectionStart,
+                end: completion.selectionEnd,
+              };
+              setQuery(completion.completedText);
+              emitChange(completion.instructor.id);
+              return;
+            }
+          }
+
+          pendingSelectionRef.current = null;
+          setQuery(typed);
+          const exact = findExactInstructorMatch(instructors, departments, typed);
+          emitChange(exact?.id ?? '');
+        }}
+      />
+      {query && (
+        <button
+          type="button"
+          aria-label="Clear instructor"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={clearInstructor}
+          className="absolute right-7 top-[31px] flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100 cursor-pointer"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      )}
+      <button
+        type="button"
+        aria-label="Toggle instructor suggestions"
+        aria-expanded={open}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => {
+          if (open) {
+            setOpen(false);
+          } else {
+            setFilterQuery(value ? '' : query);
+            setHighlightedIndex(0);
+            setOpen(true);
+            inputRef.current?.focus();
+          }
+        }}
+        className="absolute right-1.5 top-[31px] flex h-6 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100 cursor-pointer"
+      >
+        <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && filteredInstructors.length > 0 && (
+        <div
+          id={`${id}-options`}
+          role="listbox"
+          className="absolute z-30 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
+        >
+          {filteredInstructors.map((instructor, index) => {
+            const active = index === highlightedIndex;
+            const selectedItem = instructor.id === value;
+            const deptInfo = getInstructorDepartmentInfo(instructor, departments);
+            const isCrossDept = Boolean(
+              deptInfo.isAssigned &&
+                currentDepartmentId &&
+                instructor.departmentId !== currentDepartmentId
+            );
+            return (
+              <button
+                key={instructor.id}
+                id={`${id}-option-${instructor.id}`}
+                type="button"
+                role="option"
+                aria-selected={selectedItem}
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => setHighlightedIndex(index)}
+                onClick={() => selectInstructor(instructor)}
+                className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-colors focus:outline-none cursor-pointer ${
+                  active
+                    ? 'bg-blue-50 text-blue-950 dark:bg-sky-900/60 dark:text-sky-50'
+                    : selectedItem
+                      ? 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-50'
+                      : 'text-slate-800 hover:bg-blue-50 dark:text-slate-100 dark:hover:bg-slate-800/90'
+                }`}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium truncate">
+                    <HighlightedRoomText text={instructor.fullName} query={filterQuery} />
+                  </span>
+                  {deptInfo.name && deptInfo.name !== deptInfo.code ? (
+                    <span className="block truncate text-[11px] text-slate-500 dark:text-slate-400">
+                      <HighlightedRoomText text={deptInfo.name} query={filterQuery} />
+                    </span>
+                  ) : null}
+                </span>
+                <span
+                  className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                    isCrossDept
+                      ? 'border border-amber-300 bg-amber-100 text-amber-950 dark:border-amber-700 dark:bg-amber-900/70 dark:text-amber-100'
+                      : deptInfo.isAssigned
+                        ? 'border border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                        : 'border border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                  }`}
+                >
+                  {isCrossDept ? (
+                    <>
+                      Cross-dept - <HighlightedRoomText text={deptInfo.code} query={filterQuery} />
+                    </>
+                  ) : (
+                    <HighlightedRoomText text={deptInfo.code} query={filterQuery} />
+                  )}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {open && filterQuery.trim() && filteredInstructors.length === 0 && (
+        <div className="absolute z-30 mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-500 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+          No matching instructor. Try another name or department code.
+        </div>
+      )}
+    </div>
+  );
+}
 export function ProgramHeadScheduleSection({
   user,
   department,
@@ -957,8 +1270,8 @@ export function ProgramHeadScheduleSection({
   }, [campusRooms, assignRoomId]);
 
   useEffect(() => {
-    if (!activeTeachers.some((t) => t.id === assignTeacherId)) {
-      setAssignTeacherId(activeTeachers[0]?.id ?? '');
+    if (assignTeacherId && !activeTeachers.some((t) => t.id === assignTeacherId)) {
+      setAssignTeacherId('');
     }
   }, [activeTeachers, assignTeacherId]);
 
@@ -1090,7 +1403,7 @@ export function ProgramHeadScheduleSection({
     onBanner(null);
     setDirectError(null);
     if (!directSubId || !directSecId || !directRoomId || !directTeacherId) {
-      setDirectError('Select a Subject, Year & Section, Campus Room, and Teacher before adding.');
+      setDirectError('Select a Subject, Year & Section, Campus Room, and Instructor before adding.');
       return;
     }
     if (directDays.length === 0 || directEndMin <= directStartMin) {
@@ -1148,7 +1461,7 @@ export function ProgramHeadScheduleSection({
     if (!assignSubId || !assignSecId || !assignRoomId || !assignTeacherId) {
       onBanner({
         tone: 'danger',
-        text: 'Select a Subject, Year & Section, Room, and Teacher before assigning.',
+        text: 'Select a Subject, Year & Section, Room, and Instructor before assigning.',
       });
       return;
     }
@@ -1183,7 +1496,7 @@ export function ProgramHeadScheduleSection({
       } else {
         onBanner({
           tone: 'success',
-          text: `Added "${formattedAssignSlot}" to the department and teacher schedule.`,
+          text: `Added "${formattedAssignSlot}" to the department and instructor schedule.`,
         });
       }
     } catch (err) {
@@ -1539,9 +1852,9 @@ export function ProgramHeadScheduleSection({
   const selectedTeacherSummary = useMemo(() => {
     if (selectedScheduleView.startsWith('teacher:') && selectedScheduleView !== 'teacher:all') {
       const tId = selectedScheduleView.slice('teacher:'.length);
-      return teachers.find((t) => t.id === tId)?.fullName ?? 'Selected Teacher';
+      return teachers.find((t) => t.id === tId)?.fullName ?? 'Selected Instructor';
     }
-    return `All ${department?.code ?? 'Department'} Teachers`;
+    return `All ${department?.code ?? 'Department'} Instructors`;
   }, [selectedScheduleView, teachers, department?.code]);
 
   return (
@@ -1597,7 +1910,7 @@ export function ProgramHeadScheduleSection({
           >
             <span className="min-w-0">
               <span className="block font-semibold text-slate-900">
-                Department &amp; Teacher Schedule View
+                Department &amp; Instructor Schedule View
               </span>
               <span className="mt-0.5 block text-xs text-slate-500">
                 {teacherScheduleCollapsibleOpen ? 'Viewing' : 'Expand to view or filter'} the weekly timetable matrix by department or individual instructor ({selectedTeacherSummary}).
@@ -1648,7 +1961,7 @@ export function ProgramHeadScheduleSection({
               Add Class to Schedule
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              Assign a Subject, Year & Section, Campus Room, and weekly time slot to one Teacher. Overlapping room or teacher slots are automatically blocked.
+              Assign a Subject, Year & Section, Campus Room, and weekly time slot to one Instructor. Overlapping room or instructor slots are automatically blocked.
             </p>
           </div>
           <div className="text-xs font-mono text-slate-700 bg-slate-100 border border-slate-200 rounded-md px-2.5 py-1">
@@ -1691,20 +2004,16 @@ export function ProgramHeadScheduleSection({
               onChange={setAssignRoomId}
               editableCaretSuggest
             />
-            <div>
-              <Label htmlFor="ph-tch">Assigned Teacher</Label>
-              <Select
-                id="ph-tch"
-                value={assignTeacherId}
-                onChange={(e) => setAssignTeacherId(e.target.value)}
-              >
-                {activeTeachers.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.fullName}
-                  </option>
-                ))}
-              </Select>
-            </div>
+            <SearchableInstructorCombobox
+              id="ph-tch"
+              label="Assigned Instructor"
+              instructors={activeTeachers}
+              departments={departments}
+              currentDepartmentId={user.departmentId}
+              value={assignTeacherId}
+              onChange={setAssignTeacherId}
+              editableCaretSuggest
+            />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end pt-1">
@@ -1999,7 +2308,7 @@ export function ProgramHeadScheduleSection({
                       <th className="px-3.5 py-2 font-medium">Section</th>
                       <th className="px-3.5 py-2 font-medium">Room</th>
                       <th className="px-3.5 py-2 font-medium">Schedule</th>
-                      <th className="px-3.5 py-2 font-medium">Teacher</th>
+                      <th className="px-3.5 py-2 font-medium">Instructor</th>
                       <th className="px-3.5 py-2 font-medium text-right">Actions</th>
                     </tr>
                   </thead>
@@ -2489,7 +2798,7 @@ export function ProgramHeadScheduleSection({
                           {reqItem.subject?.code} · {reqItem.section?.name}
                         </div>
                         <div className="text-[11px] text-slate-600">
-                          {reqItem.teacher?.fullName ?? 'Teacher'} ·{' '}
+                          {reqItem.teacher?.fullName ?? 'Instructor'} ·{' '}
                           <span className="font-mono">{reqItem.scheduleSlot}</span>
                         </div>
                       </div>
@@ -2542,7 +2851,7 @@ export function ProgramHeadScheduleSection({
                         <th className="px-3.5 py-2 font-medium">Requesting Dept</th>
                         <th className="px-3.5 py-2 font-medium">Room</th>
                         <th className="px-3.5 py-2 font-medium">Subject & Section</th>
-                        <th className="px-3.5 py-2 font-medium">Teacher</th>
+                        <th className="px-3.5 py-2 font-medium">Instructor</th>
                         <th className="px-3.5 py-2 font-medium">Schedule</th>
                         <th className="px-3.5 py-2 font-medium">Status</th>
                         <th className="px-3.5 py-2 font-medium text-right">Actions</th>
@@ -2571,7 +2880,7 @@ export function ProgramHeadScheduleSection({
                             {reqItem.subject?.code} · {reqItem.section?.name}
                           </td>
                           <td className="px-3.5 py-2 text-slate-700">
-                            {reqItem.teacher?.fullName ?? 'Teacher'}
+                            {reqItem.teacher?.fullName ?? 'Instructor'}
                           </td>
                           <td className="px-3.5 py-2 font-mono text-slate-700">
                             {reqItem.scheduleSlot}
@@ -2685,7 +2994,7 @@ export function ProgramHeadScheduleSection({
                           {reqItem.subject?.code} · {reqItem.section?.name}
                         </div>
                         <div className="text-[11px] text-slate-600">
-                          {reqItem.teacher?.fullName ?? 'Teacher'} ·{' '}
+                          {reqItem.teacher?.fullName ?? 'Instructor'} ·{' '}
                           <span className="font-mono">{reqItem.scheduleSlot}</span>
                         </div>
                       </div>
@@ -2727,7 +3036,7 @@ export function ProgramHeadScheduleSection({
                       <tr>
                         <th className="px-3.5 py-2 font-medium">Target Room & Owner</th>
                         <th className="px-3.5 py-2 font-medium">Subject & Section</th>
-                        <th className="px-3.5 py-2 font-medium">Teacher</th>
+                        <th className="px-3.5 py-2 font-medium">Instructor</th>
                         <th className="px-3.5 py-2 font-medium">Schedule</th>
                         <th className="px-3.5 py-2 font-medium">Status</th>
                         <th className="px-3.5 py-2 font-medium text-right">Actions</th>
@@ -2749,7 +3058,7 @@ export function ProgramHeadScheduleSection({
                             {reqItem.subject?.code} · {reqItem.section?.name}
                           </td>
                           <td className="px-3.5 py-2 text-slate-700">
-                            {reqItem.teacher?.fullName ?? 'Teacher'}
+                            {reqItem.teacher?.fullName ?? 'Instructor'}
                           </td>
                           <td className="px-3.5 py-2 font-mono text-slate-700">
                             {reqItem.scheduleSlot}
@@ -3045,20 +3354,16 @@ export function ProgramHeadScheduleSection({
               value={editClsRoomId}
               onChange={setEditClsRoomId}
             />
-            <div>
-              <Label htmlFor="edit-cls-tch">Assigned Teacher</Label>
-              <Select
-                id="edit-cls-tch"
-                value={editClsTeacherId}
-                onChange={(e) => setEditClsTeacherId(e.target.value)}
-              >
-                {activeTeachers.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.fullName}
-                  </option>
-                ))}
-              </Select>
-            </div>
+            <SearchableInstructorCombobox
+              id="edit-cls-tch"
+              label="Assigned Instructor"
+              instructors={activeTeachers}
+              departments={departments}
+              currentDepartmentId={user.departmentId}
+              value={editClsTeacherId}
+              onChange={setEditClsTeacherId}
+              editableCaretSuggest
+            />
           </div>
 
           <div>
@@ -3386,20 +3691,16 @@ export function ProgramHeadScheduleSection({
               onChange={setDirectRoomId}
               editableCaretSuggest
             />
-            <div>
-              <Label htmlFor="direct-cls-tch">Assigned Teacher</Label>
-              <Select
-                id="direct-cls-tch"
-                value={directTeacherId}
-                onChange={(e) => setDirectTeacherId(e.target.value)}
-              >
-                {activeTeachers.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.fullName}
-                  </option>
-                ))}
-              </Select>
-            </div>
+            <SearchableInstructorCombobox
+              id="direct-cls-tch"
+              label="Assigned Instructor"
+              instructors={activeTeachers}
+              departments={departments}
+              currentDepartmentId={user.departmentId}
+              value={directTeacherId}
+              onChange={setDirectTeacherId}
+              editableCaretSuggest
+            />
           </div>
 
           <div>

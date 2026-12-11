@@ -12,7 +12,12 @@ import {
   PeriodPermits,
   StudentPeriodGrade,
 } from '../types/academic';
-import { computePeriodGrade, computeSemestralGrade } from './grading';
+import {
+  ChecklistBucketContribution,
+  computePeriodGrade,
+  computeSemestralGrade,
+  round2,
+} from './grading';
 
 export const DEFAULT_INC_STATUS: IncStatus = 'INCOMPLETE';
 
@@ -74,6 +79,101 @@ export function resolveAutoStatusFromPermits(params: {
   return semestralRemarks === 'Passed' ? 'PASSED' : 'FAILED';
 }
 
+export interface PeriodChecklistBucket extends ChecklistBucketContribution {
+  checklistCount: number;
+}
+
+export interface ClassChecklistBucketIndex {
+  maxPointsByPeriod: Record<GradingPeriod, number>;
+  checklistCountByPeriod: Record<GradingPeriod, number>;
+  getBucket: (period: GradingPeriod, studentId: string) => PeriodChecklistBucket;
+  getStudentBuckets: (studentId: string) => Record<GradingPeriod, PeriodChecklistBucket>;
+}
+
+export function buildClassChecklistBucketIndex(
+  checklists: readonly ClassChecklist[] = [],
+  checklistEntries: readonly ClassChecklistEntry[] = []
+): ClassChecklistBucketIndex {
+  const scoredChecklists = checklists.filter(
+    (chk) => chk.hasPoints && Number(chk.maxPoints) > 0
+  );
+
+  const entryMap = new Map<string, number>();
+  for (const entry of checklistEntries) {
+    entryMap.set(`${entry.checklistId}::${entry.studentId}`, entry.points);
+  }
+
+  const checklistsByPeriod: Record<GradingPeriod, ClassChecklist[]> = {
+    Prelim: [],
+    Premid: [],
+    Midterm: [],
+    Prefinal: [],
+    Final: [],
+  };
+  const maxPointsByPeriod: Record<GradingPeriod, number> = {
+    Prelim: 0,
+    Premid: 0,
+    Midterm: 0,
+    Prefinal: 0,
+    Final: 0,
+  };
+  const checklistCountByPeriod: Record<GradingPeriod, number> = {
+    Prelim: 0,
+    Premid: 0,
+    Midterm: 0,
+    Prefinal: 0,
+    Final: 0,
+  };
+
+  for (const period of GRADING_PERIODS) {
+    const matching = scoredChecklists.filter(
+      (chk) => chk.period === 'All' || chk.period === period
+    );
+    checklistsByPeriod[period] = matching;
+    checklistCountByPeriod[period] = matching.length;
+    maxPointsByPeriod[period] = round2(
+      matching.reduce((sum, chk) => sum + Math.max(0, Number(chk.maxPoints) || 0), 0)
+    );
+  }
+
+  const getBucket = (
+    period: GradingPeriod,
+    studentId: string
+  ): PeriodChecklistBucket => {
+    const matching = checklistsByPeriod[period];
+    if (matching.length === 0) {
+      return { points: 0, maxPoints: 0, checklistCount: 0 };
+    }
+    let points = 0;
+    for (const chk of matching) {
+      const rawPts = entryMap.get(`${chk.id}::${studentId}`) ?? 0;
+      points += clampChecklistPoints(rawPts, chk.maxPoints);
+    }
+    return {
+      points: round2(points),
+      maxPoints: maxPointsByPeriod[period],
+      checklistCount: matching.length,
+    };
+  };
+
+  const getStudentBuckets = (
+    studentId: string
+  ): Record<GradingPeriod, PeriodChecklistBucket> => {
+    const out = {} as Record<GradingPeriod, PeriodChecklistBucket>;
+    for (const period of GRADING_PERIODS) {
+      out[period] = getBucket(period, studentId);
+    }
+    return out;
+  };
+
+  return {
+    maxPointsByPeriod,
+    checklistCountByPeriod,
+    getBucket,
+    getStudentBuckets,
+  };
+}
+
 export function computeClassStudentSemestralRemarks(params: {
   classAssignment: Pick<
     ClassAssignment,
@@ -81,6 +181,8 @@ export function computeClassStudentSemestralRemarks(params: {
   >;
   studentId: string;
   grades: readonly StudentPeriodGrade[];
+  checklists?: readonly ClassChecklist[];
+  checklistEntries?: readonly ClassChecklistEntry[];
   finalAdjustment?: number;
   passingGrade?: number;
 }): GradeRemarks {
@@ -88,10 +190,13 @@ export function computeClassStudentSemestralRemarks(params: {
     classAssignment,
     studentId,
     grades,
+    checklists = [],
+    checklistEntries = [],
     finalAdjustment = 0,
     passingGrade = 75,
   } = params;
 
+  const bucketIndex = buildClassChecklistBucketIndex(checklists, checklistEntries);
   const periodResults = {} as Record<GradingPeriod, ComputedPeriodGrade>;
   for (const period of GRADING_PERIODS) {
     const row = grades.find((g) => g.studentId === studentId && g.period === period);
@@ -107,7 +212,9 @@ export function computeClassStudentSemestralRemarks(params: {
       input,
       classAssignment.periodMaxScores[period],
       classAssignment.componentWeights,
-      passingGrade
+      passingGrade,
+      false,
+      bucketIndex.getBucket(period, studentId)
     );
   }
 
